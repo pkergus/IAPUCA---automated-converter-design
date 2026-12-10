@@ -70,11 +70,6 @@ class CDesigner(Designer):
     def __repr__(self):
         return f"[{self.name} ΔVN={self.ddrivers.DeltaVN}]"
 
-    def summarize(self):
-        if self.capacitor:
-            return super().summarize() + f"\nC={self.capacitor.value:.3g}H"
-        else:
-            return super().summarize()
 
     def x0(self, designer_chain):
         # HACK: we assume designer chain sorted and 0: vHv source, -1: vLv source

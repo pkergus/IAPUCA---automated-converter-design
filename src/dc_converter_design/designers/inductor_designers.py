@@ -76,11 +76,6 @@ class LDesigner(Designer):
     def __repr__(self):
         return f"[{self.name} ΔIN={self.ddrivers.DeltaIN}]"
 
-    def summarize(self):
-        if self.inductor:
-            return super().summarize() + f"\nL={self.inductor.value:.3g}H"
-        else:
-            return super().summarize()
 
     def x0(self, designer_chain):
         vhv, vlv, ilv = self._get_op(designer_chain)

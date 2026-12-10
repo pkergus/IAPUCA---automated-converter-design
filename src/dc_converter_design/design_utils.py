@@ -1,13 +1,11 @@
+"""Construction of the chain of design blocks of a single-stage DC-DC converter."""
+
 from .design_drivers import DDriversFactory
 from .designers.base import DesignerSide
-from .design_solution import DesignSolution
-from .designers.xcell_designer import fSwFinder, XCellDesigner, kV_kF_star
-from .designers.source_designers import HvSourceDesigner, LvSourceDesigner
-from .designers.inductor_designers import LDesigner, LStarDesigner
 from .designers.capacitor_designers import CDesigner
-
-
-import matplotlib.pyplot as plt
+from .designers.inductor_designers import LDesigner, LStarDesigner
+from .designers.source_designers import HvSourceDesigner, LvSourceDesigner
+from .designers.xcell_designer import XCellDesigner, kV_kF_star
 
 
 def make_dc_designer_chain(
@@ -18,27 +16,32 @@ def make_dc_designer_chain(
     nLv=1,
     xcell={"nS": 1, "nP": 1, "fSw": 3e3},
 ):
-    """
-    define a chain of designers to design a dc/dc converter
+    """Chain of design blocks of a DC-DC converter, from the HV to the LV source:
 
-    ΔV and ΔI are reduce to an order of magnitude when the filter order is increased
+        HV source - HV filter - MacroCell - star inductors - LV filter - LV source
 
-    igbt and diode have defaults values (to change it you must change the designer outside this function)
+    The HV filter of order nHv alternates shunt capacitors and series inductors
+    from the MacroCell towards the HV source (order 1: C; order 2: L, C; ...). On
+    the LV side, the nP star inductors of the MacroCell form the first element;
+    the LV filter of order nLv then alternates shunt capacitors and series
+    inductors towards the LV source (order 2: C; order 3: C, L; ...).
+
+    The design drivers take the default values of DDriversFactory; the ripple of
+    each additional filter stage is divided by 10. The semiconductors are those
+    of DDriversFactory.xcell (they can be changed on the MacroCell design drivers).
 
     Args:
-        vHv (float): high voltage source value
-        vLv (float): low voltage source value
-        iLv (float): low current source value
-        nHv (int, optional): high voltage filter order
-        nLv (int, optional): low voltage filter order
-        xcell (dict, optional) or str or None: if None use fSwFinder like if xcell='minimal'
-            if xcell is a, dict keys are : xcell={'nS': , 'nP': , 'fSw'}
-            if xcell is a string it could be:
-                * 'minimal' (minimize the number of components)
-                * 'balanced' (balance switching and conduction losses)
+        vHv (float): voltage of the HV source (V)
+        vLv (float): voltage of the LV source (V)
+        iLv (float): current of the LV source (A); negative when the power flows
+            from the LV to the HV side
+        nHv (int): order of the HV filter (>= 1)
+        nLv (int): order of the LV filter, star inductors included (>= 1)
+        xcell (dict): MacroCell, {"nS": cells in series, "nP": legs in parallel,
+            "fSw": switching frequency (Hz)}
 
     Returns:
-        list of designers needed to design the converter with a DesignSolver
+        list of designers, to be solved with a DesignSolver
     """
     dd_factory = DDriversFactory()
     xcell_dd = dd_factory.xcell()
@@ -47,72 +50,15 @@ def make_dc_designer_chain(
     nHv = nHv if nHv >= 1 else 1
     nLv = nLv if nLv >= 1 else 1
 
-    if isinstance(xcell, str):
-        if xcell.lower() == "minimal":
-            # Use fSwFinder to get nS, nP, fSw
-            result = fSwFinder(
-                vHv,
-                iLv,
-                vLv,
-                xcell_dd.igbt,
-                xcell_dd.diode,
-                tCase=80,
-                fSwMin=1e3,
-                kDesignI=0.8,
-                kDesignV=xcell_dd.kDesignV,
-                kDesignT=0.8,
-            )
-            xcell_dd.nP = result["nP"]
-            xcell_dd.nS = result["nS"]
-            xcell_dd.fSw = result["fSw_tjMax"]
-        elif xcell.lower() == "balanced":
-            result = fSwFinder(
-                vHv,
-                iLv,
-                vLv,
-                xcell_dd.igbt,
-                xcell_dd.diode,
-                tCase=80,
-                fSwMin=1e3,
-                kDesignI=0.8,
-                kDesignV=xcell_dd.kDesignV,
-                kDesignT=0.8,
-            )
-            xcell_dd.nP = result["nP"]
-            xcell_dd.nS = result["nS"]
-            xcell_dd.fSw = result["fSw_balanced"]
-        else:
-            raise ValueError(f"strategy to find fSw: {xcell}, not recognized")
-    elif xcell is None:
-        # When xcell=None, use fSwFinder with minimal strategy
-        result = fSwFinder(
-            vHv,
-            iLv,
-            vLv,
-            xcell_dd.igbt,
-            xcell_dd.diode,
-            tCase=80,
-            fSwMin=1e3,
-            kDesignI=0.8,
-            kDesignV=xcell_dd.kDesignV,
-            kDesignT=0.8,
-        )
-        xcell_dd.nP = result["nP"]
-        xcell_dd.nS = result["nS"]
-        xcell_dd.fSw = result["fSw_tjMax"]
-    else:
-        xcell_dd.nP = xcell["nP"]
-        xcell_dd.nS = xcell["nS"]
-        xcell_dd.fSw = xcell["fSw"]
-
-    kVstar, kFstar, vLLVN, rVLLV = kV_kF_star(xcell_dd.nS, xcell_dd.nP, 1)
+    xcell_dd.nP = xcell["nP"]
+    xcell_dd.nS = xcell["nS"]
+    xcell_dd.fSw = xcell["fSw"]
     HvSource.v = vHv
     LvSource.v = vLv
     LvSource.i = iLv
-    # make the chain of designers
-    converter_chain = []
-    converter_chain.append(HvSourceDesigner(HvSource))
-    # make Hv filter according filter order : nHv
+
+    converter_chain = [HvSourceDesigner(HvSource)]
+    # HV filter, built from the MacroCell towards the source, then reversed
     hvFilter = []
     n = 1
     while n <= nHv:
@@ -126,10 +72,11 @@ def make_dc_designer_chain(
             hvFilter.append(CDesigner(cdd, DesignerSide.HV))
         n += 1
     converter_chain.extend(hvFilter[-1::-1])
+    # MacroCell and its star inductors
     converter_chain.append(XCellDesigner(xcell_dd))
     kVstar, kFstar, _, _ = kV_kF_star(xcell_dd.nS, xcell_dd.nP, 1)
     converter_chain.append(LStarDesigner(dd_factory.inductor(), xcell_dd.nP, kFstar, kVstar))
-    # make Lv filter according filter order : nLv
+    # LV filter (order 1: the star inductors only)
     n = 1
     while n <= nLv:
         if n % 2 == 0:
@@ -143,23 +90,3 @@ def make_dc_designer_chain(
         n += 1
     converter_chain.append(LvSourceDesigner(LvSource))
     return converter_chain
-
-
-def plot_loss_and_weight(ds_sol: DesignSolution):
-    """plot pie charts for losses and weight of filters"""
-    labels = []
-    weights = []
-    losses = []
-    for b in ds_sol.blocks:
-        for comp in b.components.values():
-            labels.append(comp.name)
-            weights.append(comp.weight)
-            losses.append(comp.losses)
-
-    fig, axs = plt.subplots(1, 2)
-    axs[0].pie(weights, labels=labels, autopct="%1.1f%%", explode=[0.1] * len(weights))
-    axs[0].set_title("poids")
-    axs[1].pie(losses, labels=labels, autopct="%1.1f%%", explode=[0.1] * len(losses))
-    axs[1].set_title("pertes")
-
-    fig.suptitle("répartitions des poids et des pertes dans les filtres")

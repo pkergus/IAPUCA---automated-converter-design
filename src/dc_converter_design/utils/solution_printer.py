@@ -128,22 +128,3 @@ def print_solution(design_sol, connection_matrix=None):
     la_table.add_row(*results_row)
     console = Console()
     console.print(la_table)
-
-
-def get_designconnections(x_flatten, x_indices):
-    """
-    Generate list of designconnection using x_flatten.
-    
-    Args:
-        x_flatten: Flattened array of values
-        x_indices: List of indices
-        
-    Returns:
-        List of DesignConnections objects
-    """
-    from ..designers.base import DesignConnections
-    
-    r = []
-    for idx in x_indices:
-        r.append(DesignConnections(x_flatten[idx[0]], x_flatten[idx[1]]))
-    return r

@@ -2,37 +2,21 @@
 try optimisation of weight and/or losses with scipy optimizers
 """
 
-from .plecs.run_plecs_model import compare_plecs_and_design_solution
-from .design_solver import DesignSolver
-from .design_drivers import InductorDDrivers, CapacitorDDrivers, XcellDDrivers
-from pathlib import Path
-from datetime import datetime
 import glob
-import pickle
-from pickle import PicklingError
-from scipy.optimize import minimize, Bounds
-import numpy as np
-import matplotlib as mpl
-import matplotlib.pyplot as plt
-
-# import matplotlib.colors as mcolors
-import matplotlib.widgets as mwdg
-from matplotlib.colors import CSS4_COLORS, to_rgba
-from matplotlib.collections import LineCollection
-from matplotlib.colors import LogNorm
-from multiprocessing import Pool
-from copy import deepcopy
-import pandas as pd
 import logging
+import pickle
+from copy import deepcopy
+from datetime import datetime
+from pickle import PicklingError
+
+import numpy as np
+from scipy.optimize import Bounds, minimize
 from tqdm.contrib.concurrent import process_map
 
-pd.options.display.float_format = "{:.3g}".format
+from .design_drivers import CapacitorDDrivers, InductorDDrivers, XcellDDrivers
+from .design_solver import DesignSolver
 
 logger = logging.getLogger(__name__)
-
-# from functools import lru_cache
-
-MODULE_PATH = Path(__file__).parent
 
 EXCESSIVE_WEIGHT = 100e3
 EXCESSIVE_LOSS = 100e3
@@ -86,11 +70,6 @@ def get_param_bounds(param, bounds=None):
     if "kDesignV" in param[1]:
         return Bounds(0.1, 1.0)
     raise ValueError(f"{param} not found")
-
-
-def get_vector(params):
-    """non normalized vector"""
-    return np.array([float(getattr(p[0], p[1])) for p in params])
 
 
 def set_vector(params, x_n, bounds=None):
@@ -329,273 +308,6 @@ def get_optims_data(files):
         optim_results["filter_losses"][kFile] = r["design_solver_sol"].filter_losses()
 
     return optim_results, design_sols
-
-
-def get_passive_weight_and_losses(files):
-    n_files = len(files)
-    # get first file to have structure info
-    r = get_objective_value(files[0])
-    n_caps = len(r["design_solver_sol"].capacitors)
-    n_inds = len(r["design_solver_sol"].inductors)
-    capas = {}
-    inds = {}
-    inds["names"] = []
-    capas["names"] = []
-
-    capas["weight"] = np.zeros((n_caps, n_files))
-    capas["losses"] = np.zeros((n_caps, n_files))
-    inds["weight"] = np.zeros((n_inds, n_files))
-    inds["losses"] = np.zeros((n_inds, n_files))
-
-    for kFile, file in enumerate(files):
-        r = get_objective_value(file)
-        for kCap, capa in enumerate(r["design_solver_sol"].capacitors):
-            capas["names"].append(capa.name)
-            capas["weight"][kCap, kFile] = capa.weight
-            capas["losses"][kCap, kFile] = capa.losses
-        for kInd, ind in enumerate(r["design_solver_sol"].inductors):
-            inds["names"].append(ind.name)
-            inds["weight"][kInd, kFile] = ind.weight
-            inds["losses"][kInd, kFile] = ind.losses
-    return capas, inds
-
-
-def get_design_drivers(files):
-
-    n_files = len(files)
-    # get the first result to have the structure information
-    r = get_objective_value(files[0])
-    # designers
-    # get inductordesigners
-    dd_inductor_names = [b.ddrivers.name for b in r["design_solver_sol"].ind_designers()]
-    # get capacitordesigners
-    dd_capacitor_names = [b.ddrivers.name for b in r["design_solver_sol"].cap_designers()]
-
-    all_ddrivers = {}
-    all_ddrivers["DeltaIN"] = {n: np.zeros(n_files) for n in dd_inductor_names}
-    all_ddrivers["jTarget"] = {n: np.zeros(n_files) for n in dd_inductor_names}
-    all_ddrivers["Btarget"] = {n: np.zeros(n_files) for n in dd_inductor_names}
-    all_ddrivers["Kw"] = {n: np.zeros(n_files) for n in dd_inductor_names}
-    all_ddrivers["DeltaVN"] = {n: np.zeros(n_files) for n in dd_capacitor_names}
-
-    for kFile, file in enumerate(files):
-        r = get_objective_value(file)
-        for block in r["design_solver_sol"].blocks:
-            name = block.ddrivers.name
-
-            if isinstance(block.ddrivers, InductorDDrivers):
-                all_ddrivers["DeltaIN"][name][kFile] = block.ddrivers.DeltaIN
-                all_ddrivers["jTarget"][name][kFile] = block.ddrivers.jTarget
-                all_ddrivers["Btarget"][name][kFile] = block.ddrivers.Btarget
-                all_ddrivers["Kw"][name][kFile] = block.ddrivers.Kw
-            if isinstance(block.ddrivers, CapacitorDDrivers):
-                all_ddrivers["DeltaVN"][name][kFile] = block.ddrivers.DeltaVN
-    return all_ddrivers
-
-
-def plot_gamma_curve(files):
-
-    gs_kw = dict(width_ratios=[1, 0.1], height_ratios=[1, 1])
-    fig2, axs = plt.subplot_mosaic([["curve", "curve"], ["table", "click"]], gridspec_kw=gs_kw)
-    optim_results, design_sols = get_optims_data(files)
-    weights = optim_results["total_weights"]
-    losses = optim_results["total_losses"]
-    good_idx = [0]
-    fig2.bouton = mwdg.Button(axs["click"], "plecs")
-
-    def on_clicked(event):
-        compare_plecs_and_design_solution(design_sols[good_idx[0]])
-
-    fig2.bouton.on_clicked(on_clicked)
-
-    points = np.array([weights, losses]).T.reshape(-1, 1, 2)
-    segments = np.concatenate([points[:-1], points[1:]], axis=1)
-    norm = LogNorm(optim_results["gammas"].min(), optim_results["gammas"].max())
-    lc = LineCollection(segments, cmap="viridis", norm=norm)
-    lc.set_array(optim_results["gammas"])
-    lc.set_linewidth(2)
-
-    line = axs["curve"].add_collection(lc)
-    axs["curve"].scatter(
-        weights, losses, c=optim_results["gammas"], cmap="viridis", norm=norm, picker=True
-    )
-    txtbox = axs["curve"].text(0, 0, "")
-    one_point = axs["curve"].scatter(0, 0, c="r")
-    # 3 colonnes
-    head_colors = [to_rgba(CSS4_COLORS["darkkhaki"]) for k in [0, 1, 2]]
-
-    def on_pick(event):
-        # idx = np.argmin(abs(event.xdata - weights))
-        idx = event.ind[0]
-        txt = "\n".join(
-            [
-                f"{n}:{k:.3g}"
-                for n, k in zip(["weight", "losses"], design_sols[idx].weight_and_losses())
-            ]
-        )
-        txtbox.set_text(f" {txt} ")
-        one_point.set_offsets((weights[idx], losses[idx]))
-        txtbox.set_x(weights[idx])
-        txtbox.set_y(losses[idx])
-        print(f"idx: {idx}")
-        good_idx[0] = idx
-        axs["table"].clear()
-        axs["table"].axis("off")
-        all_values = {n: c.value for n, c in design_sols[idx].all_components().items()}
-        df = pd.DataFrame.from_dict(
-            {
-                "weights": design_sols[idx].weights,
-                "losses": design_sols[idx].losses,
-                "values": all_values,
-            }
-        )
-        df_format = df.map(lambda x: f"{x:.3g}" if isinstance(x, float) else f"{
-            x.split(":")[1].strip()[:10]}")
-        axs["table"].table(cellText=df_format, loc="center", colColours=head_colors)
-        axs["table"].set_position([0.25, 0.1, 0.5, 0.35])
-        # one_point
-        plt.draw()
-        # fig2.tight_layout()
-
-    fig2.canvas.mpl_connect("pick_event", on_pick)
-    axs["curve"].set_xlim(
-        [min(optim_results["total_weights"]), max(optim_results["total_weights"])]
-    )
-    axs["curve"].set_ylim([min(optim_results["total_losses"]), max(optim_results["total_losses"])])
-    fig2.colorbar(line, ax=axs["curve"], label="$\\gamma$")
-    xlim = axs["curve"].get_xlim()
-    ylim = axs["curve"].get_ylim()
-    # np.mean(optim_results['total_weights']),
-    # np.mean(optim_results['total_losses']),
-    axs["curve"].text(
-        0.9 * xlim[1],
-        0.9 * ylim[1],
-        r"obj = $(1-\gamma) . weight + \gamma. losses$",
-        bbox={"facecolor": "white", "alpha": 0.5, "pad": 10},
-        horizontalalignment="right",
-        verticalalignment="top",
-    )
-    # plt.plot(optim_weight, optim_losses)
-    axs["curve"].set_xlabel("weight [kg]")
-    axs["curve"].set_ylabel("losses [W]")
-
-
-def plot_design_drivers(files):
-    all_ddrivers = get_design_drivers(files)
-    n_subplots = len(all_ddrivers)
-    n_row = int(np.ceil(np.sqrt(n_subplots)))
-    n_col = int(np.ceil(n_subplots / n_row))
-    fig, axs = plt.subplots(n_row, n_col, figsize=(8, 6))
-    axs_f = axs.flatten()
-    for k, n in enumerate(all_ddrivers):
-        for component, values in all_ddrivers[n].items():
-            axs_f[k].plot(values, label=component)
-        axs_f[k].set_title(n)
-        axs_f[k].legend()
-        axs_f[k].grid()
-
-
-def plot_optim_results(files):
-    optim_results, design_sols = get_optims_data(files)
-    fig, axs = plt.subplot_mosaic(
-        """
-    014
-    223
-    """,
-        sharex=True,
-        figsize=(16.0, 9.0),
-    )
-    axs["0"].plot(
-        optim_results["gammas"], optim_results["total_losses"], label="optimized", marker="o"
-    )
-    # axs["0"].plot(gammas, init_losses, label="initial")
-    axs["0"].set_title("sum of losses")
-    axs["0"].set_ylabel("losses [W]")
-    axs["1"].plot(
-        optim_results["gammas"],
-        optim_results["total_losses"],
-        label="sum of filter and switch losses",
-    )
-    axs["1"].plot(
-        optim_results["gammas"], optim_results["filter_losses"], label="sum of filter losses"
-    )
-    axs["1"].set_ylabel("losses [W]")
-    axs["1"].set_title("optimized losses")
-
-    axs["2"].plot(optim_results["gammas"], optim_results["total_weights"], label="optimized")
-    # axs["2"].plot(gammas, init_weight, label="initial")
-    axs["2"].set_title("sum of filter weight")
-    axs["2"].set_ylabel("weight [kg]")
-
-    axs["3"].plot(optim_results["gammas"], optim_results["fSw"], label="optimized")
-    # axs["3"].plot(gammas, init_swf, label="initial")
-    axs["3"].set_title("switching frequency [Hz]")
-    axs["4"].plot(optim_results["gammas"], optim_results["efficiency"], label="eff optimized")
-
-    plt.show()
-    plt.pause(0.1)
-    dirname = Path(files[0]).parent
-    fig.suptitle(f"{dirname}")
-
-
-def plot_passive_comp(files):
-    fig, axs = plt.subplot_mosaic(
-        """
-    AB
-    CD
-    """,
-        sharex=True,
-        figsize=(16.0, 9.0),
-    )
-    # x0 = range(len(files))
-    optim_results, _ = get_optims_data(files)
-    ax_x = optim_results["gammas"]
-    capas, inds = get_passive_weight_and_losses(files)
-    axs["A"].stackplot(ax_x, capas["weight"], labels=capas["names"])
-    axs["A"].set_ylabel("weight [kg]")
-
-    axs["B"].stackplot(ax_x, inds["weight"], labels=inds["names"])
-    axs["B"].set_ylabel("weight [kg]")
-
-    axs["C"].stackplot(ax_x, capas["losses"], labels=capas["names"])
-    axs["C"].set_ylabel("losses [W]")
-
-    axs["D"].stackplot(ax_x, inds["losses"], labels=inds["names"])
-    axs["D"].set_ylabel("losses [W]")
-
-    for ax in axs.values():
-        ax.legend()
-        ax.set_xlabel(r"$\gamma$ values")
-
-    fig.tight_layout()
-
-
-def plot_sweep_gamma_results(files_startswith="sweep_gamma*", files=None):
-    """to plot results of optimizations
-
-    files: result files to plot; if None, every file starting with files_startswith
-    (all sweeps found in the folder: they must share the same block names)
-    """
-    cmap = mpl.colormaps["viridis"]
-    if files is None:
-        files = sorted(glob.glob(f"{files_startswith}*"))
-    n_files = len(files)
-    print(files)
-    # gamma curve
-    plt.ion()
-    plot_optim_results(files)
-    plt.pause(0.1)
-
-    plot_passive_comp(files)
-    plt.show()
-    plt.pause(0.1)
-
-    # ddrivers
-    plot_design_drivers(files)
-    plt.pause(0.1)
-    plt.ioff()
-    plot_gamma_curve(files)
-    plt.show()
 
 
 def save_results(basename, results):

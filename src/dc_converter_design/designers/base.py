@@ -71,6 +71,3 @@ class Designer:
     def __repr__(self):
         return f"Designer[{self.name}]"
 
-    def summarize(self, width=10):
-        text = str(self.ddrivers)
-        return text

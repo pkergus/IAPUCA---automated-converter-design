@@ -109,12 +109,6 @@ class XCellDesigner(Designer):
     def __repr__(self):
         return f"[xCell nP={self.ddrivers.nP}, nS={self.ddrivers.nS}, fSw={self.ddrivers.fSw / 1000}kHz]"
 
-    def summarize(self):
-        if self.cFlys:
-            first = next(iter(self.cFlys.values()))  # cFly1, or cFly1_1 with nP legs
-            return super().summarize() + f"\ncFly={first.value:.3g}F"
-        else:
-            return super().summarize()
 
     def iHvRipple(self, i2):
         return Ripple(freq=self.ddrivers.nP * self.ddrivers.fSw, pkpk=abs(i2) / self.ddrivers.nP)
@@ -204,65 +198,3 @@ def kV_kF_star(nS: int, nP: int, seqControl: int):
     # ??
     kFstar = (rang_hmax_vCLv + 1) / (rang_hmax_vLLv + 1)
     return kVstar, kFstar, vLLvN, (rang_hmax_vLLv + 1)
-
-
-def fSwFinder(
-    vHv, iLv, vLv, igbt, diode, tCase=80, fSwMin=1e3, kDesignI=0.8, kDesignV=0.8, kDesignT=0.8
-):
-    """
-    compute minimal values of nS, nP and fSw to do not exceed tCase and for fSw > fSwMin
-    or to balance conduction and switching losses
-
-    return: dict('nS', 'nP', 'fSw_tjMax', 'fSw_balance')
-    """
-    # WARN: manage only DC case
-    # WARN: for fSw balance strategy could we authorized nP to grow ?
-    vMax = max(igbt.vMax, diode.vMax)
-    nS_min = int(np.ceil(vHv / (vMax * kDesignV)))
-    nP = 0
-    fsw_tjMax = 0.0
-    duty = vLv / vHv
-    vSwitch = vHv / nS_min
-    vHvt = vSwitch
-    vHvd = -vSwitch
-
-    while fsw_tjMax < fSwMin:
-        # for k in range(2):
-        nP += 1
-        iSwitch = iLv / nP
-        if iLv > 0:
-            iLvOut = iSwitch
-            # igbt top and diode bot
-            igbt_cond = igbt.vDrop(iLvOut, igbt.tjMax) * iLvOut * duty
-            diode_cond = diode.vDrop(iLvOut, diode.tjMax) * iLvOut * (1 - duty)
-
-            igbt_eon = igbt.eOn(iLvOut, vHvt, igbt.tjMax)
-            igbt_eoff = igbt.eOff(iLvOut, vHvt, igbt.tjMax)
-            diode_eoff = diode.eOff(iLvOut, vHvd, diode.tjMax)
-        else:
-            iLvIn = -iSwitch
-            # igbt bot and diode top
-            igbt_cond = igbt.vDrop(iLvIn, igbt.tjMax) * iLvIn * (1 - duty)
-            diode_cond = diode.vDrop(iLvIn, diode.tjMax) * iLvIn * duty
-
-            igbt_eon = igbt.eOn(iLvIn, vHvt, igbt.tjMax)
-            igbt_eoff = igbt.eOff(iLvIn, vHvt, igbt.tjMax)
-            diode_eoff = diode.eOff(iLvIn, vHvd, diode.tjMax)
-
-        igbt_esw = igbt_eon + igbt_eoff
-        diode_esw = diode_eoff
-
-        # WARN: check it's min of max !
-        tjMax = kDesignT * min(igbt.tjMax, diode.tjMax)
-        if tjMax < tCase:
-            raise ValueError(f"tCase {tCase:.0f}°C upper than kDesignT x tjMax: {tjMax:.0f}°C")
-        igbt_max_losses = (tjMax - tCase) / igbt.rThDc
-        diode_max_losses = (tjMax - tCase) / diode.rThDc
-
-        fsw_arr = np.zeros(2)
-        fsw_arr[0] = (igbt_max_losses - igbt_cond) / igbt_esw
-        fsw_arr[1] = (diode_max_losses - diode_cond) / diode_esw
-        fsw_bal = (igbt_cond + diode_cond) / (igbt_esw + diode_esw)
-        fsw_tjMax = np.min(fsw_arr)
-        fsw_bal = np.min([fsw_tjMax, fsw_bal])
-    return {"nS": nS_min, "nP": nP, "fSw_tjMax": float(fsw_tjMax), "fSw_balanced": float(fsw_bal)}
