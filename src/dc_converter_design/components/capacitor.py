@@ -35,6 +35,20 @@ class Capacitor:
 def design_capacitor(
     name: str, C: float, vNom: float, iRMS: float, design_drivers: CapacitorDDrivers
 ):
+    """Capacitor obtained by scaling a root capacitor (paper, Section II-D).
+
+    kS = vNom / Vr root capacitors in series and kP = max(kS * C / Cr, iRMS / Ir)
+    in parallel, both real-valued: enough for the capacitance and for the RMS
+    current, as in the PLECS C-scripts. The capacitor then has a mass
+    kS * kP * mr, an ESR (kS / kP) * esr_r, and losses ESR * iRMS^2.
+
+    Args:
+        name: name of the component
+        C: required capacitance (F), returned as the value of the component
+        vNom: maximum voltage (V)
+        iRMS: RMS current (A)
+        design_drivers: technology of the root capacitor (design_drivers.techno)
+    """
     inputs = locals()
     # print(f"{name=}, {C=} {vNom=} {iRMS=}")
     techno = design_drivers.techno

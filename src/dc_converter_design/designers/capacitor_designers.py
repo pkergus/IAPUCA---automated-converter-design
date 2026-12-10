@@ -7,6 +7,14 @@ from .xcell_designer import get_idx
 
 
 class CDesigner(Designer):
+    """Shunt capacitor (paper, Section II-D).
+
+    Receives the HF current ripple from the MacroCell side and the LF voltage;
+    the capacitance follows from the normalized voltage ripple DeltaVN, eq. (8):
+        C = dI / (4 * DeltaVN * |V| * f).
+    The capacitor is then obtained by scaling a root capacitor (design_capacitor).
+    The LF voltage and current are transmitted unchanged.
+    """
 
     def __init__(self, ddrivers, side: DesignerSide):
         super().__init__(ddrivers, side)

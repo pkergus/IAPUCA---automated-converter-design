@@ -48,31 +48,29 @@ def design_inductor(
     fHF: float,
     dd: InductorDDrivers,
 ) -> Inductor:
-    """design an Inductor based on AwAc rules and doughnuts form factor
-    Args:
-        name (str)    :  inductance name
-        L (float)     :  inductance value in Henry
-        iLdc          :  dc current value
-        iLacLF        :  amplitude of sinusoidal value
-        iLacHF        :  amplitude (NOT pkpk) of high frequency
-        fHF           :  high frequency [Hz]
-        Btarget       :  maximum induction [T]
-        jTarget       :  current density [A/mm^2]
-        Kw            :  winding factor
-        core_props    :  core properties (from coreDb)
-        winding_props :  wining properties
+    """Inductor sized with the area-product method (paper, Section II-C).
 
-    return an namedtuple inductor with the following fields
-        "name"       :  name
-        "value"      :  inductor value in Henry
-        "lossesC"    :  core losses
-        "lossesW"    :  winding losses
-        "weightC"    :  core weight
-        "weightW"    :  winding weight
-        "AwAc"       :  Aw X Ac Area product
-        "core_id"    :  of the coreDb
-        "winding_id" :  of winding materials
-        "esr"        :  equivalent serial resistance based on winding losses only
+    The area product follows from the peak and RMS currents, eq. (6):
+        Aw * Ac = L * I_pk * I_rms / (jT * BT * Kw),
+    and is split between winding and core with the ratio Aw / Ac = beta / 2 (beta:
+    Steinmetz exponent of the core material), as in the PLECS C-scripts: this is
+    the ratio minimizing the area product when the core and winding loss
+    densities are equal. The geometry is a pair of interleaved "doughnuts"; the
+    winding losses are rho_w * jT^2 per unit volume of copper, the core losses
+    K * f^alpha * Bac^beta per unit volume of core, and the ESR follows from the
+    winding losses and I_rms.
+
+    Args:
+        name: name of the component
+        L: inductance (H)
+        iLdc: DC current (A)
+        iLacLF: amplitude of the low-frequency (sinusoidal) current (A)
+        iLacHF: amplitude (half the peak-to-peak value) of the triangular HF ripple (A)
+        fHF: frequency of the HF ripple (Hz)
+        dd: design drivers: Btarget (T), jTarget (A/mm2), Kw, core and winding materials
+
+    Returns:
+        Inductor: value, core and winding losses and masses, area product, ESR
     """
     inputs = locals()
     iLpeak = iLdc + iLacLF + iLacHF

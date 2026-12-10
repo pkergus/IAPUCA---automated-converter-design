@@ -9,6 +9,16 @@ from ..design_drivers import InductorDDrivers
 
 
 class LDesigner(Designer):
+    """Series inductor (paper, Section II-C).
+
+    Receives the HF voltage ripple from the MacroCell side and the LF current;
+    the inductance follows from the normalized current ripple DeltaIN, eq. (5):
+        L = dV / (4 * DeltaIN * |I| * f),
+    the voltage ripple received on the HV side being halved (triangular voltage
+    across the inductor). The inductor is then sized by design_inductor. It
+    transmits the attenuated current ripple towards the source and the LF
+    voltage modified by its resistive drop.
+    """
 
     def __init__(self, ddrivers, side: DesignerSide):
         super().__init__(ddrivers, side)
@@ -102,6 +112,11 @@ class LDesigner(Designer):
 
 
 class LStarDesigner(LDesigner):
+    """Star inductors of the MacroCell: one inductor per leg (nP), each sized as a
+    series inductor carrying I / nP. The ripple of their summed current,
+    reduced in amplitude (kVstar) and increased in frequency (kFstar) by the
+    interleaving, is passed on to the LV filter."""
+
     def __init__(self, ddrivers, nP, kFstar, kVstar):
         super().__init__(ddrivers, DesignerSide.LV)
         self.nP = nP

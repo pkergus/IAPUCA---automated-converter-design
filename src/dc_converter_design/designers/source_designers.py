@@ -7,6 +7,9 @@ from .xcell_designer import get_idx
 
 
 class HvSourceDesigner(Designer):
+    """HV source: imposes its voltage; it receives the HF current ripple and
+    the LF current from the HV filter."""
+
     def __init__(self, ddrivers, side=DesignerSide.HV):
         super().__init__(ddrivers, side)
 
@@ -50,6 +53,9 @@ class HvSourceDesigner(Designer):
 
 
 class LvSourceDesigner(Designer):
+    """LV source: imposes its voltage and current (the operating point); a
+    negative current means that the power flows from the LV to the HV side."""
+
     def __init__(self, ddrivers, side=DesignerSide.LV):
         super().__init__(ddrivers, side)
 

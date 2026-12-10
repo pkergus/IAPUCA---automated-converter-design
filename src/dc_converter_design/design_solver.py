@@ -22,6 +22,15 @@ logger = logging.getLogger(__name__)
 
 
 class DesignSolver:
+    """Resolution of the design loop (paper, Section III-A).
+
+    Every block k is a function (y_k, z_k) = g_k(x_k) of its inputs x_k. All the
+    connections between blocks are opened: the inputs of all blocks are the
+    unknowns, and the solver looks for x such that x = A^T y(x) (eq. (10)), A
+    being the connection matrix (by default: each block connected to its
+    neighbours in the chain). The system is solved with the Powell hybrid method
+    of MINPACK (scipy.optimize.root), from the initial guesses x0 of the blocks.
+    """
 
     def __init__(self):
         self._iterations = 0
@@ -142,7 +151,13 @@ class DesignSolver:
         # return np.diag(d1, 1) + np.diag(d2, -1)
 
     def solve(self, converter_chain, connection_matrix=None, verbose=True):
-        """given a list of designers (in converter_chain) search equality between inputs and outputs _connected_"""
+        """Solve the design loop of a chain of designers and return its
+        DesignSolution (its _x is None if no solution was found).
+
+        connection_matrix: block connections, for a chain whose blocks are not
+        given in order; by default, each block is connected to its neighbours.
+        verbose: show a progress bar.
+        """
         # get list of blocks
         if isinstance(converter_chain, dict):
             converter_chain = list(converter_chain.values())

@@ -63,6 +63,16 @@ def get_idx(designer, designer_chain):
 
 
 class XCellDesigner(Designer):
+    """MacroCell: nP interleaved legs of nS cells in series (paper, Section II-B).
+
+    Receives the LF voltage on its HV side and the LF voltage and current on its
+    LV side; it sets its duty cycle D = V_LV / V_HV and returns the LF current
+    I_HV = D * I_LV (lossless LF balance). It passes on the HF voltage ripple to
+    the LV side and the HF current ripple to the HV side (dominant harmonics,
+    eq. (1)), and sizes its flying capacitors (designCfly) and the losses of its
+    semiconductors (losses).
+    """
+
     def __init__(self, ddrivers, side=DesignerSide.XCELL):
         super().__init__(ddrivers, side=side)
         self.cFlys = []
@@ -130,8 +140,12 @@ class XCellDesigner(Designer):
         return Ripple(freq=rVLLV * self.ddrivers.fSw, pkpk=vLLVN * abs(v1))
 
     def losses(self, vHv, vLv, iLv):
-        # cell_losses = namedtuple("cell_losses", ["conduction", "switching"])
-        # FIX: should be in SwCellMx
+        """Semiconductor losses of the MacroCell (paper, eq. (4)): switching and
+        conduction losses of the nS * nP cells, from the device loss tables at
+        the maximum junction temperature; the switching energies are evaluated
+        at iLv / nP and vHv / nS. A negative iLv (power flowing from the LV to
+        the HV side) swaps the conduction intervals of transistor and diode.
+        Returns a SwCellMx component."""
         iSwitch = abs(iLv / self.ddrivers.nP)
         vSwitch = vHv / self.ddrivers.nS
         switching_losses = self.ddrivers.fSw * (

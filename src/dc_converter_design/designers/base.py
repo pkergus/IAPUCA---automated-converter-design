@@ -7,6 +7,26 @@ import logging
 
 
 class Designer:
+    """Base class of the design blocks (paper, Section II and eq. (9)).
+
+    A design block is a two-port: an HV-side port (left) and an LV-side port
+    (right). The design solver calls design(inputs, bsol) with the values
+    received on both ports; the block sizes its components from them and from
+    its design drivers (self.ddrivers), stores its results in bsol (components,
+    ripples, LF voltages and currents) and returns the values it sends to its
+    neighbours. Two flows run through the chain: LF voltages and currents from
+    the sources to the MacroCell, HF ripples (frequency and peak-to-peak
+    amplitude) from the MacroCell to the sources.
+
+    A new block defines design(), xsize() and ysize() (the number of values
+    received and sent on each port) and x0(), an initial guess of its inputs.
+    The defaults below are those of a filter element (inductor or capacitor):
+
+        HV side:  receives [v1] (left) and [freq, pkpk, i2] (right),
+                  sends [freq, pkpk, i1] (left) and [v2] (right)
+        LV side:  receives [freq, pkpk] (left) and [v2, i2] (right),
+                  sends [v1, i1] (left) and [freq, pkpk] (right)
+    """
 
     def __init__(self, ddriver, side: DesignerSide):
         self.ddrivers = ddriver
@@ -19,14 +39,11 @@ class Designer:
 
     @abstractmethod
     def design(self, inputs: DesignConnections, bsol: BlockSolution) -> DesignConnections:
-        """get inputs and blocksolution and return outputs,
-        Blocksolution is a reference to store internal calculations of design
-        """
+        """Size the components of the block from the inputs received on its two
+        ports; store the results in bsol and return the outputs of both ports."""
 
     def xsize(self):
-        """return size of left input vector and right input vector
-        in most case, it should be that (except for Sources and Xcell)
-        """
+        """Number of values received on the left and right ports (filter element)."""
         if self.side == DesignerSide.HV:
             # input left: v1, input right: [freq, pkpk, i2]
             return (1, 3)
@@ -35,9 +52,7 @@ class Designer:
             return (2, 2)
 
     def ysize(self):
-        """return size of left input vector and right input vector
-        in most case, it should be that (except for Sources and Xcell)
-        """
+        """Number of values sent on the left and right ports (filter element)."""
         if self.side == DesignerSide.HV:
             # output left: [freq, pkpk, i1], output right: [v2]
             return (3, 1)
