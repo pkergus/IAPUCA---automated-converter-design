@@ -1,8 +1,30 @@
 [project]
 name = "dc-converter-design"
-version = "0.1.0"
+version = "1.0.0"
 description = "Modular design framework for multilevel DC-DC converters"
 readme = "README.md"
+license = "CECILL-2.1"
+license-files = ["LICENSE"]
+authors = [
+    {name = "Pauline Kergus"},
+    {name = "Thierry Meynard"},
+    {name = "Régis Ruelland"},
+    {name = "Guillaume Fontes"},
+    {name = "Grégoire Le Goff"},
+    {name = "Maurice Fadel"},
+    {name = "Jérémi Regnier"},
+    {name = "Antoine Picot"},
+    {name = "Ana Llor"},
+    {name = "David Bonnafous"},
+]
+keywords = ["power electronics", "DC-DC converter", "multilevel converter",
+            "design automation", "optimization"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering",
+]
 requires-python = ">=3.12"
 dependencies = [
     "matplotlib>=3.8",
@@ -15,6 +37,9 @@ dependencies = [
     "tqdm>=4.66",
     "xarray>=2024.1",
 ]
+
+[project.urls]
+Repository = "https://github.com/pkergus/IAPUCA"
 
 [dependency-groups]
 dev = [
