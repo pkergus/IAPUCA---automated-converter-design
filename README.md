@@ -54,8 +54,8 @@ package versions used for the paper (`uv.lock`).
    ```
 2. Download the code, either with git:
    ```
-   git clone https://github.com/pkergus/IAPUCA.git
-   cd IAPUCA
+   git clone https://github.com/pkergus/IAPUCA---automated-converter-design.git
+   cd IAPUCA---automated-converter-design
    ```
    or as a ZIP archive from the GitHub page (*Code* > *Download ZIP*), then open
    a terminal in the extracted folder.

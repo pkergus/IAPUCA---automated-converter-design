@@ -39,7 +39,7 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/pkergus/IAPUCA"
+Repository = "https://github.com/pkergus/IAPUCA---automated-converter-design"
 
 [dependency-groups]
 dev = [
