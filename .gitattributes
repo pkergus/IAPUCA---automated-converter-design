@@ -1,0 +1,5 @@
+# Store text files with LF line endings, whatever the platform
+* text=auto eol=lf
+
+# PLECS models are kept byte for byte
+*.plecs -text

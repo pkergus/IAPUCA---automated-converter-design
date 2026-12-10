@@ -1,0 +1,67 @@
+{
+"metadata": {
+	"description": "base de donnees de condensateurs",
+	"date": "2025-11-27"
+	},
+"capas": [
+	{
+		"id": 1,
+		"ref": "Electronicon 480uF-2000V E50.S22-484NT0",
+		"rootC": 0.00048,
+		"rootVnom": 2000,
+		"rootIrms": 120,
+		"rootVol": 0.000007152,
+		"rootMass": 3.4,
+		"rootESR": 0.0007,
+		"rootRth": 1.5,
+		"source": "To Be Defined"
+	},
+	{
+		"id":2,
+		"ref": "Alu Electrolytic Rubycon 100uF/100V",
+		"rootC": 0.0001,
+		"rootVnom": 100,
+		"rootIrms": 1.04,
+		"rootVol": 6.28e-6,
+		"rootMass": "To Be Defined",
+		"rootESR": "To Be Defined",
+		"rootRth": "To Be Defined",
+		"source": "To Be Defined"
+	},
+	{
+		"id": 3,
+		"ref": "Metallized Polypropylene TDK MKP 35uF/800V",
+		"rootC": 0.000035,
+		"rootVnom": 800,
+		"rootIrms": 22,
+		"rootVol": 6.6576e-5,
+		"rootMass": "To Be Defined",
+		"rootESR": "To Be Defined",
+		"rootRth": 9.09090909090909,
+		"source": "https://www.tdk-electronics.tdk.com/inf/20/20/ds/MKP_B32774XYZ_778XYZ.pdf"
+	},
+	{
+		"id": 4,
+		"ref": "Metallized Polypropylene KEMET R75QW4220(1)30(2) 2.2uF/1000V",
+		"rootC": 0.0000022,
+		"rootVnom": 1000,
+		"rootIrms": 22,
+		"rootVol": 4.3344e-5,
+		"rootMass": "To Be Defined",
+		"rootESR": "To Be Defined",
+		"rootRth": 17,
+		"source": "https://content.kemet.com/datasheets/KEM_F3106_R75.pdf"
+	},
+	{
+		"id":5,
+		"ref": "Electrolytic EPCOS B41605 63V 8100uF",
+		"rootC": 0.0081,
+		"rootVnom": 63,
+		"rootIrms": 14.6,
+		"rootVol": 0.000192,
+		"rootMass": 0.068,
+		"rootESR": 0.009,
+		"rootRth": 0,
+		"source": "https://datasheet.ciiva.com/5344/b41605-20037-5344624.pdf"
+	}
+]}
