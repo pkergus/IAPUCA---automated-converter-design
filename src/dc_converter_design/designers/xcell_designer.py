@@ -7,7 +7,19 @@ from ..components.capacitor import design_capacitor
 
 
 def designCfly(vHv, iLv, xCell_dd):
-    # Design of Flying Capacitors
+    """Flying capacitors of the MacroCell (paper, eqs. (2) and (3)).
+
+    The capacitance must limit both the voltage ripple of the flying capacitors
+    (design driver cFly.DeltaVN, relative to vHv / nS) and the peak voltage of
+    the semiconductors, kDesignV x vRatingSC: the larger of both requirements is
+    kept. One flying capacitor is built per series level (nS - 1 levels) in each
+    of the nP legs; their technology is scaled for capacitance, voltage and RMS
+    current by design_capacitor.
+
+    Returns {name: Capacitor}, empty for two-level cells (nS = 1).
+    """
+    if xCell_dd.nS < 2:  # two-level cells: no flying capacitor
+        return {}
     # sizing depends on the current magnitude only (iLv < 0 when power flows LV -> HV)
     iLv = abs(iLv)
     vMaxSC = xCell_dd.kDesignV * xCell_dd.vRatingSC

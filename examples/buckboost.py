@@ -31,7 +31,6 @@ Everything is written to the output/ folder.
 import argparse
 import logging
 import pickle
-import warnings
 from copy import deepcopy
 from datetime import datetime
 
@@ -68,11 +67,6 @@ from helpers import (
     results_dir,
 )
 from tables import print_ddrivers_rows, print_front_rows
-
-# two-level cells (nS = 1) with the full input voltage on each switch: the
-# flying-capacitor sizing divides by a zero voltage margin, but no flying
-# capacitor is built
-warnings.filterwarnings("ignore", message="divide by zero", category=RuntimeWarning)
 
 logger = logging.getLogger(__name__)
 CASE = "buckboost"  # results in output/buckboost/
