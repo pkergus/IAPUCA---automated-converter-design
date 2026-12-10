@@ -15,9 +15,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "examples"))
 
-import isie2027 as fcml  # noqa: E402
-import isie2027_buckboost as bb  # noqa: E402
-from dc_converter_design import get_objective_value, make_dc_designer_chain, solve_design  # noqa: E402
+import buckboost as bb  # noqa: E402
+import fcml  # noqa: E402
+from dc_converter_design import get_objective_value, solve_design  # noqa: E402
 from dc_converter_design.optim_dc_design import get_params, optim_dc_converter  # noqa: E402
 
 REF = json.loads((ROOT / "tests" / "reference.json").read_text(encoding="utf-8"))
@@ -48,21 +48,8 @@ def assert_same_components(got, ref):
         assert p == pytest.approx(p_ref, rel=RTOL, abs=1e-12), f"{name} losses"
 
 
-def fcml_default_chain():
-    dc = make_dc_designer_chain(vHv=2000, vLv=1500, iLv=600,
-                                xcell={"nS": 2, "nP": 2, "fSw": 10e3}, nHv=2, nLv=2)
-    fcml.rename_fcml_blocks(dc)
-    fcml.apply_step1_ddrivers(dc)
-    fcml.set_ddrivers(dc, fcml.FCML_STEP1_RIPPLES)
-    fcml.clip_to_bounds(dc, fcml.FCML_BOUNDS)
-    return dc
-
-
-def buckboost_default_chains():
-    chains = bb.make_buckboost_chains()
-    for ch in chains:
-        bb.apply_step1_ddrivers(ch, bb.BB_DDRIVERS)
-    return chains
+fcml_default_chain = fcml.default_chain
+buckboost_default_chains = bb.default_chains
 
 
 def set_drivers(params, values):
