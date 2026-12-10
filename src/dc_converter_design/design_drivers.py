@@ -1,5 +1,5 @@
 """
-definition des objets de parametres de design
+Design drivers of the blocks: the parameters set by the user or optimized.
 """
 
 from pydantic import BaseModel, ConfigDict

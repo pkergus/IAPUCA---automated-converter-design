@@ -22,7 +22,7 @@ def get_plecs_connection():
         plecs_proxy.load(str(PATH_MODEL / MODEL))
     except ConnectionRefusedError:
         raise ConnectionRefusedError(
-            "\n\nAvez vous lancer plecs en activant l'option xmlrpc server sur le port 1080 ?\n"
+            "\n\nIs PLECS running, with its XML-RPC server enabled on port 1080?\n"
         )
     return plecs_proxy
 

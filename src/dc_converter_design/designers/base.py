@@ -47,7 +47,7 @@ class Designer:
 
     def x0(self, designer_chain):
         """
-        Génère une valeur initiale x0 pour les designers L et C.
+        Initial guess of the inputs of the block, for the design solver.
         """
         if self.side == DesignerSide.HV:
             # [v1] = inputs.left  # type: ignore

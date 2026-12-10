@@ -33,7 +33,7 @@ class HvSourceDesigner(Designer):
         idx, idx_cell = get_idx(self, designer_chain)
         i2 = (vlv * ilv) / vhv
         i_hv_ripple = designer_chain[idx_cell].iHvRipple(ilv)
-        # entree doit etre egal à sortie...donc depend
+        # the ripple depends on the next block (a capacitor sets a voltage ripple)
         next_designer = designer_chain[idx + 1]
         if isinstance(next_designer, CDesigner):
             ripple = Ripple(i_hv_ripple.freq, next_designer.ddrivers.DeltaVN * vhv)
@@ -75,11 +75,11 @@ class LvSourceDesigner(Designer):
 
     def x0(self, designer_chain):
         """no impact"""
-        # HACK: we do not know the ripple which comes fromes the block before in term of ripple value
+        # HACK: we do not know the ripple which comes from the previous block
         vhv, vlv, ilv = self._get_op(designer_chain)
         idx, idx_cell = get_idx(self, designer_chain)
         v_lv_ripple = designer_chain[idx_cell].vLvRipple(vhv)
-        # entree doit etre egal à sortie...donc depend
+        # the ripple depends on the previous block (a capacitor sets a voltage ripple)
         prev_designer = designer_chain[idx - 1]
         if isinstance(prev_designer, CDesigner):
             ripple = Ripple(v_lv_ripple.freq, prev_designer.ddrivers.DeltaVN * vlv)

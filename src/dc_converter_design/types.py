@@ -1,6 +1,5 @@
 """
-Module contenant les types communs utilisés dans la conception des convertisseurs DC-DC.
-Ce module centralise les classes de base pour éviter les problèmes d'import circulaire.
+Types shared by the design blocks (kept in a separate module to avoid circular imports).
 """
 
 import numpy as np
@@ -12,11 +11,11 @@ from enum import Enum, auto
 @dataclass
 class Ripple:
     """
-    Représente une ondulation (ripple) dans un signal.
+    HF ripple of a signal.
 
     Attributes:
-        freq: Fréquence de l'ondulation en Hz
-        pkpk: Valeur crête-à-crête de l'ondulation en unités appropriées (V, A, etc.)
+        freq: frequency of the ripple (Hz)
+        pkpk: peak-to-peak amplitude of the ripple (V or A)
     """
     freq: float
     pkpk: float
@@ -33,14 +32,11 @@ class Ripple:
 @dataclass(frozen=True)
 class DesignConnections:
     """
-    Représente les connexions d'entrée/sortie d'un bloc de conception.
-
-    Cette classe est utilisée pour passer les valeurs d'entrée et de sortie
-    entre les différents blocs de la chaîne de conception.
+    Values exchanged by a design block with its neighbours, on its two ports.
 
     Attributes:
-        left: Tableau numpy contenant les valeurs du côté gauche (entrée)
-        right: Tableau numpy contenant les valeurs du côté droit (sortie)
+        left: values on the HV side (left) of the block
+        right: values on the LV side (right) of the block
     """
     left: npt.NDArray
     right: npt.NDArray
@@ -48,12 +44,12 @@ class DesignConnections:
 
 class DesignerSide(Enum):
     """
-    Enumération des côtés possibles pour un designer dans la chaîne de conception.
-    
+    Position of a design block in the chain.
+
     Attributes:
-        HV: Côté haute tension (hauteur de la chaîne)
-        LV: Côté basse tension (bas de la chaîne)
-        XCELL: Cellule de commutation (milieu de la chaîne)
+        HV: between the HV source and the MacroCell
+        LV: between the MacroCell and the LV source
+        XCELL: the MacroCell itself
     """
     HV = auto()
     LV = auto()

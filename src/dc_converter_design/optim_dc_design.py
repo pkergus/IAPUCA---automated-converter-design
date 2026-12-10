@@ -1,5 +1,10 @@
 """
-try optimisation of weight and/or losses with scipy optimizers
+Optimization of the continuous design drivers (paper, Section III-B).
+
+Each continuous design driver is mapped to a variable in [0, 1] between its bounds
+(get_param_bounds), and the cost J = (1 - gamma) * m / m0 + gamma * P / P0 is
+minimized with SLSQP (scipy); each evaluation of J solves the design loop
+(DesignSolver). sweep_gamma runs one optimization per value of gamma, in parallel.
 """
 
 import glob
@@ -18,19 +23,19 @@ from .design_solver import DesignSolver
 
 logger = logging.getLogger(__name__)
 
+# cost of a design whose design loop has no solution or whose duty cycle is out of
+# range: EXCESSIVE_LOSS + EXCESSIVE_WEIGHT
 EXCESSIVE_WEIGHT = 100e3
 EXCESSIVE_LOSS = 100e3
-# during optimisation we check that vLv/vHv is a duty cycle
+# range of the duty cycle of the MacroCells
 MIN_DUTY_RATIO = 0.01
 MAX_DUTY_RATIO = 0.99
 
 
 def get_params(designer_chain):
-    """define a params vector by going into each designers
-    and getting design drivers parameters
-
-    params is a list of tuple (field:object, attr:str)
-    """
+    """Continuous design drivers of a chain, as a list of (design drivers, attribute):
+    DeltaIN, Btarget, jTarget and Kw of each inductor, DeltaVN of each capacitor,
+    fSw and the DeltaVN of the flying capacitors of each MacroCell."""
     params = []
     for b in designer_chain:
         if isinstance(b.ddrivers, InductorDDrivers):
@@ -47,11 +52,10 @@ def get_params(designer_chain):
 
 
 def get_param_bounds(param, bounds=None):
-    """according parameter name it fixes the bounds
-
-    bounds: optional per-component bounds {(ddrivers name, attribute): (lb, ub)},
-    e.g. {("L_HV", "DeltaIN"): (0.005, 0.1)}; parameters not listed keep the
-    global bounds below
+    """Bounds (scipy Bounds) of a design driver param = (design drivers, attribute):
+    the global bounds below (paper, Table II), unless bounds, optional
+    per-component bounds {(block name, attribute): (lb, ub)}, gives others, e.g.
+    {("L_HV", "DeltaIN"): (0.001, 0.1)}.
     """
     if bounds and (param[0].name, param[1]) in bounds:
         lb, ub = bounds[(param[0].name, param[1])]
@@ -59,8 +63,7 @@ def get_param_bounds(param, bounds=None):
     if "Delta" in param[1]:
         return Bounds(0.001, 0.5)
     if "jTarget" in param[1]:
-        # return Bounds(1_000_000.0, 7_000_000.0)
-        return Bounds(1.0, 7.0)
+        return Bounds(1.0, 7.0)  # A/mm2
     if "Btarget" in param[1]:
         return Bounds(0.01 * param[0].core_props.Bsat, 0.99 * param[0].core_props.Bsat)
     if "Kw" in param[1]:
@@ -73,28 +76,27 @@ def get_param_bounds(param, bounds=None):
 
 
 def set_vector(params, x_n, bounds=None):
-    """set normalized vector (bounds: per-component bounds, see get_param_bounds)"""
+    """Set the design drivers from the normalized vector x_n (each value in [0, 1]
+    between the bounds of its driver; bounds: see get_param_bounds)."""
     for p, value in zip(params, x_n):
         bound = get_param_bounds(p, bounds)
-        # print(p[1], bound, value)
         setattr(p[0], p[1], float(bound.lb[0] + value * (bound.ub[0] - bound.lb[0])))
 
 
 def objective_function(x, designer_chain, params, gamma, details=False, ref=None, bounds=None):
-    """
-    compute gamma * losses / P0 + (1-gamma) * weights / m0 according a normalized vector x
-    using a designer_chain; ref = (m0, P0) are the weight and losses of the reference
-    (default) design, None means no normalization (m0 = P0 = 1)
+    """Cost J = (1 - gamma) * m / m0 + gamma * P / P0 of the design given by the
+    normalized design drivers x (paper, eq. (11)).
 
-    params is a list of tuple: (ref_obj, "attribute_name") to make the link between x values
-    and which parameter it has to modify; bounds: per-component bounds (see get_param_bounds)
+    params: design drivers matching x (see get_params); ref = (m0, P0), mass and
+    losses normalizing the cost (None: m0 = P0 = 1); bounds: see get_param_bounds.
+    Designs whose design loop has no solution, or whose duty cycle leaves
+    [MIN_DUTY_RATIO, MAX_DUTY_RATIO], get the penalty EXCESSIVE_LOSS + EXCESSIVE_WEIGHT.
+    details: also return the designer chain and the DesignSolution.
     """
-    # update design drivers link to x
     set_vector(params, x, bounds)
     d_solver = DesignSolver()
-    # verbose=false no progress bar
     ds_sol = d_solver.solve(designer_chain, verbose=False)
-    # we check duty is in good range
+    # the duty cycle of each MacroCell must stay in range
     for cell in ds_sol.xCells:
         effective_duty = cell.v2 / cell.v1
         if (
@@ -102,7 +104,7 @@ def objective_function(x, designer_chain, params, gamma, details=False, ref=None
             or (effective_duty > MAX_DUTY_RATIO)
             or (ds_sol._x is None)
         ):
-            logger.warn("duty not ok -> return excessive point")
+            logger.warning("duty cycle out of range or no design: penalty returned")
             return EXCESSIVE_LOSS + EXCESSIVE_WEIGHT
     weight, losses = ds_sol.weight_and_losses()
     m0, p0 = (1.0, 1.0) if ref is None else ref
@@ -119,9 +121,8 @@ def objective_function(x, designer_chain, params, gamma, details=False, ref=None
 
 
 def get_objective_value(file):
-    """evaluate datas from file with objective_function where details is True
-    which return infos on filters designed and switching losses
-    """
+    """Design of an optimization result file: objective_function at the optimum,
+    with details (objective value, designer chain and DesignSolution)."""
     with open(file, "rb") as f:
         datas = pickle.load(f)
     params = get_params(datas["designer_chain"])
@@ -151,13 +152,18 @@ def optim_dc_converter(
     designer_chain, gamma=0.5, method="SLSQP", basename="dc_converter_optim", iter_callback=None,
     ref=None, bounds=None,
 ) -> str:
-    """make one optimization and save datas in a pickle file
+    """Optimize the continuous design drivers of a chain for one value of gamma
+    and save the results to ``{basename}_NNN.pkl`` (see save_results).
 
-    the objective is normalized by ref = (m0, P0), weight and losses of the reference
-    design; if None, the design given by the current design drivers of designer_chain
-
-    bounds: per-component bounds {(ddrivers name, attribute): (lb, ub)} replacing
-    the global ones of get_param_bounds; saved with the results
+    The cost is (paper, eq. (11)) J = (1 - gamma) * m / m0 + gamma * P / P0, m being
+    the mass of the passive components and P the total losses; it is minimized
+    over the drivers normalized to [0, 1] between their bounds, starting from the
+    centre of this box. ref = (m0, P0): mass and losses normalizing the cost; if
+    None, those of the design given by the current design drivers of the chain.
+    bounds: per-component bounds {(block name, attribute): (lb, ub)} replacing the
+    global ones of get_param_bounds; they are saved with the results.
+    iter_callback(intermediate_result, params): called at each iteration.
+    Returns the name of the result file (the scipy result if it failed).
     """
     tic = datetime.now()
     if ref is None:
@@ -186,10 +192,9 @@ def optim_dc_converter(
     )
 
     toc = datetime.now()
-    print(f"finished in {(toc - tic).total_seconds()} seconds")
+    print(f"optimization finished in {(toc - tic).total_seconds():.1f} s")
     if sol.success:
-        # we must add one resutl to give results
-        # verbose=false no progress bar
+        # design at the optimum (the chain holds the optimized design drivers)
         ds_sol = DesignSolver().solve(designer_chain, verbose=False)
         # TODO: add initial ddrivers and final ddrivers values,
         # TODO: and may be initial design_solution
@@ -209,24 +214,23 @@ def optim_dc_converter(
             filename = save_results(basename, results)
             return filename
         except PicklingError:
-            logger.error("Do not succeed to save results")
+            logger.error("could not save the optimization results")
             return sol
     else:
-        print("not succeed")
+        print(f"optimization failed: {sol.message}")
         return sol
 
 
 def sweep_gamma(designer_chain, neval=12, nproc=4, base_name="sweep_gamma", gamma_values=None,
                 ref=None, bounds=None):
-    """
-    if gamma_values is "None" then gamma is swept
-    between 10e-4 and 0.2 with a logarithm scaling in "neval" points.
+    """One optimization (optim_dc_converter) per value of gamma, nproc in parallel.
 
-    the evaluations are split in "nproc" process
-
-    ref = (m0, P0) normalizes the objective (see optim_dc_converter); if None, the
-    design given by the current design drivers of designer_chain
-    bounds: per-component bounds (see optim_dc_converter)
+    gamma_values: values of gamma; if None, neval values spaced logarithmically
+        between 1e-4 and 0.2.
+    base_name: the result of the k-th optimization is saved to
+        ``{base_name}_{k:02d}_NNN.pkl``.
+    ref, bounds: see optim_dc_converter; ref is computed once, from the design
+        given by the current design drivers, so that all the optimizations share it.
     """
     if gamma_values is None:
         gamma_values = np.logspace(-4, np.log10(0.2), neval)
@@ -236,23 +240,15 @@ def sweep_gamma(designer_chain, neval=12, nproc=4, base_name="sweep_gamma", gamm
     args_list = [(deepcopy(designer_chain), k, gamma_values[k], base_name, ref, bounds)
                  for k in range(neval)]
     tic = datetime.now()
-    print(f"launch sweep {tic} with {
-          neval} gamma values on {nproc} parallel process")
+    print(f"gamma sweep: {neval} optimizations on {nproc} processes")
     process_map(f_sweep, args_list, max_workers=nproc)
     toc = datetime.now()
-    print(f"finished sweep {toc}")
-    print(f"elapes time = {(toc - tic).total_seconds()} s.")
+    print(f"gamma sweep finished in {(toc - tic).total_seconds():.1f} s")
 
 
 def f_sweep(args):
-    """
-    args[0]: designer_chain
-    args[1]: evaluation number
-    args[2]: gamma value
-    args[3]: base_name of result file
-    args[4]: (m0, P0) normalizing the objective
-    args[5]: per-component bounds
-    """
+    """One optimization of the sweep, run in a separate process.
+    args = (designer_chain, index k, gamma, base_name, (m0, P0), bounds)."""
     optim_dc_converter(
         args[0],
         gamma=args[2],
@@ -311,14 +307,8 @@ def get_optims_data(files):
 
 
 def save_results(basename, results):
-    """Sauvegarde les résultats d'optimisation dans un fichier.
-
-    Args:
-        basename (str): Nom de base pour le fichier de résultats.
-        results (dict): Résultats d'optimisation à sauvegarder.
-    Return:
-        final_filename (str): fichier ou sont enregistrés les résultats
-    """
+    """Save optimization results to ``{basename}_NNN.pkl``, NNN being the first
+    free number. Returns the name of the file."""
     n_id = len(glob.glob(f"{basename}*.pkl"))
     final_filename = f"{basename}_{n_id:03d}.pkl"
     with open(final_filename, "wb") as file:
