@@ -32,7 +32,8 @@ MAX_DUTY_RATIO = 0.99
 def get_params(designer_chain):
     """Continuous design drivers of a chain, as a list of (design drivers, attribute):
     DeltaIN, Btarget, jTarget and Kw of each inductor, DeltaVN of each capacitor,
-    fSw and the DeltaVN of the flying capacitors of each MacroCell."""
+    fSw and the DeltaVN of the flying capacitors of each MacroCell, and the
+    attributes listed in optim_params by any other block (see Designer)."""
     params = []
     for b in designer_chain:
         if isinstance(b.ddrivers, InductorDDrivers):
@@ -45,6 +46,7 @@ def get_params(designer_chain):
         if isinstance(b.ddrivers, XcellDDrivers):
             params.append((b.ddrivers, "fSw"))
             params.append((b.ddrivers.cFly, "DeltaVN"))
+        params.extend((b.ddrivers, attr) for attr in b.optim_params)
     return params
 
 
@@ -69,7 +71,7 @@ def get_param_bounds(param, bounds=None):
         return Bounds(1e3, 100e3)
     if "kDesignV" in param[1]:
         return Bounds(0.1, 1.0)
-    raise ValueError(f"{param} not found")
+    raise ValueError(f"no default bounds for {param[0].name}.{param[1]}: give them in bounds")
 
 
 def set_vector(params, x_n, bounds=None):

@@ -28,6 +28,12 @@ class Designer:
                   sends [v1, i1] (left) and [freq, pkpk] (right)
     """
 
+    # continuous design drivers of the block to optimize: names of attributes of
+    # self.ddrivers, read by optim_dc_design.get_params. The blocks of the library
+    # (inductors, capacitors, MacroCell) are handled there; a new block lists its
+    # own drivers here, e.g. optim_params = ("jTarget",).
+    optim_params: tuple[str, ...] = ()
+
     def __init__(self, ddriver, side: DesignerSide):
         self.ddrivers = ddriver
         self.side = side

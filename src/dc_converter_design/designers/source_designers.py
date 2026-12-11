@@ -40,9 +40,11 @@ class HvSourceDesigner(Designer):
         next_designer = designer_chain[idx + 1]
         if isinstance(next_designer, CDesigner):
             ripple = Ripple(i_hv_ripple.freq, next_designer.ddrivers.DeltaVN * vhv)
-        else:
-            # we assume it is inductor
+        elif hasattr(next_designer.ddrivers, "DeltaIN"):
             ripple = Ripple(i_hv_ripple.freq, next_designer.ddrivers.DeltaIN * i2)
+        else:
+            # another block: the ripple of the MacroCell is a rough guess
+            ripple = i_hv_ripple
         return DesignConnections(
             left=np.array([0.0]), right=np.array([ripple.freq, ripple.pkpk, i2])
         )
@@ -89,9 +91,11 @@ class LvSourceDesigner(Designer):
         prev_designer = designer_chain[idx - 1]
         if isinstance(prev_designer, CDesigner):
             ripple = Ripple(v_lv_ripple.freq, prev_designer.ddrivers.DeltaVN * vlv)
-        else:
-            # HACK: we assume it is inductor or capacitor
+        elif hasattr(prev_designer.ddrivers, "DeltaIN"):
             ripple = Ripple(v_lv_ripple.freq, prev_designer.ddrivers.DeltaIN * ilv)
+        else:
+            # another block: the ripple of the MacroCell is a rough guess
+            ripple = v_lv_ripple
 
         # but we can guess the frequency
         return DesignConnections(left=np.array([ripple.freq, ripple.pkpk]), right=np.array([0.0]))
