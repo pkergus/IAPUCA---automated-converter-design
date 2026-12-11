@@ -40,6 +40,7 @@ dependencies = [
 
 [project.urls]
 Repository = "https://github.com/pkergus/IAPUCA---automated-converter-design"
+DOI = "https://doi.org/10.5281/zenodo.25087600"
 
 [dependency-groups]
 dev = [

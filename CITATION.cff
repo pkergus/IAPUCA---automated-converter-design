@@ -3,6 +3,8 @@ message: "If you use this software, please cite the paper below."
 title: "IAPUCA: modular design of multilevel DC-DC converters"
 type: software
 version: 1.0.0
+date-released: 2026-12-11
+doi: 10.5281/zenodo.25087600
 license: CECILL-2.1
 repository-code: "https://github.com/pkergus/IAPUCA---automated-converter-design"
 abstract: >-

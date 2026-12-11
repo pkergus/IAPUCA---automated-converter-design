@@ -1,5 +1,7 @@
 # IAPUCA: modular design of multilevel DC-DC converters
 
+[![DOI](https://zenodo.org/badge/github/1491140565.svg)](https://doi.org/10.5281/zenodo.25087600)
+
 IAPUCA is an open-source Python framework for the automated design of
 non-isolated multilevel DC-DC converters. A converter is described as a chain
 of two-port **design blocks**: terminal sources, a series-parallel commutation
@@ -542,6 +544,24 @@ the *Cite this repository* button of GitHub, from `CITATION.cff`):
             Multilevel {DC-DC} Converters},
   note   = {Submitted},
   year   = {2026}
+}
+```
+
+The code is archived on Zenodo, [doi:10.5281/zenodo.25087600](https://doi.org/10.5281/zenodo.25087600) (this DOI
+always points to the latest version; each version also has its own DOI, given
+on the Zenodo page). To cite the code itself:
+
+```bibtex
+@software{kergus2026iapuca_code,
+  author    = {Kergus, Pauline and Meynard, Thierry and Ruelland, R{\'e}gis and
+               Fontes, Guillaume and Le Goff, Gregoire and Fadel, Maurice and
+               Regnier, Jer{\'e}mi and Picot, Antoine and Llor, Ana and
+               Bonnafous, David},
+  title     = {{IAPUCA}: modular design of multilevel {DC-DC} converters},
+  publisher = {Zenodo},
+  year      = {2026},
+  doi       = {10.5281/zenodo.25087600},
+  url       = {https://doi.org/10.5281/zenodo.25087600}
 }
 ```
 
