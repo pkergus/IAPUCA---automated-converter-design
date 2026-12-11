@@ -225,7 +225,7 @@ parallel, and gives a set of designs approximating the loss-mass trade-off.
 
 ## 4. How to use the toolbox
 
-A study follows the same steps as the two examples: assemble a chain of design
+The design follows the same steps as the two examples: assemble a chain of design
 blocks, choose its components and design drivers, solve the design loop, then
 optimize the continuous design drivers and look at the results. The paragraphs
 below explain each step and point to the code of the examples, which can be
@@ -345,20 +345,6 @@ DC link, and the chains share the design drivers of their common components
 is solved on its own; the design drivers of all the chains are optimized
 together, with a cost applied to the total mass and losses (`optim_buckboost`),
 and the results are saved and plotted as for a single chain.
-
-### 4.7 New design blocks and contributions
-
-A new block (another component model, a transformer...) is a subclass of
-`designers.base.Designer` that implements:
-- `design(inputs, bsol)`: sizes the components from the values received on
-  both ports, stores them in `bsol` and returns the values sent to the
-  neighbours;
-- `xsize()` and `ysize()`: number of values received and sent on each port;
-- `x0(designer_chain)`: initial guess of its inputs, for the solver.
-
-The docstring of `Designer` describes the values exchanged by the filter
-blocks; `LDesigner` and `CDesigner` are short examples. The tests
-(`uv run pytest`) check that the designs of the paper are still reproduced.
 
 ---
 
