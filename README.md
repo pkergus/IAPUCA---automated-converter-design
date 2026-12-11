@@ -521,8 +521,7 @@ In particular:
 - nS, nP and the semiconductor are chosen by the user;
 - in multi-stage converters, the operating point of the intermediate DC link
   (voltage and current of the LV sources closing the chains) is fixed by the
-  user and not optimized, and every stage converts the same power: the losses
-  of the upstream stage are not added to the power of the downstream one.
+  user and not optimized, a new link block would be needed to overcome this limitation.
 
 ---
 
