@@ -370,7 +370,7 @@ arrows) (paper, Fig. 11).*
 
 ### 4.7 Creating, testing and using a new design block
 
-New components, models or structures are added as new design blocks.
+New components, models or structures can be added as new design blocks.
 `examples/new_block.py` creates one, a DC cable sized by its current density,
 and `tests/test_new_block.py` tests it: both can be copied as a template.
 
