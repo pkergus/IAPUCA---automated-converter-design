@@ -4,21 +4,19 @@
 - plot_block_split: stacked bar charts of the mass and losses per block;
 - plot_ddrivers_gamma: optimized design drivers versus gamma.
 
-The figures are rendered with LaTeX (pgf backend, Times font of the paper) when
-a LaTeX installation is available, otherwise with the Times New Roman font.
+Each figure is saved as PDF, rendered with LaTeX (pgf backend, Times font of the
+paper) when a LaTeX installation is available, otherwise with the Times New
+Roman font; the figures stay open and are displayed by show_figures().
 """
 
 import logging
 from pathlib import Path
 
-import matplotlib
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+import numpy as np
 
-matplotlib.use("Agg")  # figures are saved as files, no window is opened
-import matplotlib as mpl  # noqa: E402
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-
-from helpers import block_split, gamma_label  # noqa: E402
+from helpers import block_split, gamma_label
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +40,15 @@ PAPER_RC = {
     "pdf.fonttype": 42,  # embed TrueType fonts (required by IEEE PDF eXpress)
     "ps.fonttype": 42,
     "savefig.dpi": 600,
+    "figure.dpi": 150,  # size of the figures on screen (the PDF files are vector graphics)
+}
+
+# settings of the LaTeX rendering (pgf backend), used when saving the PDF files
+PGF_RC = {
+    "pgf.texsystem": "pdflatex",
+    "pgf.rcfonts": False,
+    "pgf.preamble": r"\usepackage[T1]{fontenc}\usepackage{newtxtext,newtxmath}",
+    "axes.unicode_minus": False,  # LaTeX handles the minus sign itself
 }
 
 # categorical colors of the blocks, assigned in chain order
@@ -50,40 +57,36 @@ BLOCK_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"
 
 
 def save_figure(draw, pdf_file, figsize, usetex=True, rc=None):
-    """Create a figure, draw it with draw(fig) and save it as PDF.
+    """Create a figure, draw it with draw(fig), save it as PDF and keep it open
+    (show_figures displays it). Returns the figure.
 
     With usetex, the PDF is compiled by pdflatex (pgf backend): the fonts are
-    those of the paper. If LaTeX fails (not installed, missing package), the
-    figure is drawn again with the Times New Roman system font.
+    those of the paper. If LaTeX fails (not installed, missing package), the PDF
+    is saved with the Times New Roman system font.
     rc: matplotlib settings added to PAPER_RC.
     """
-    def _render(use_latex):
-        settings = dict(PAPER_RC, **(rc or {}))
-        save_kw = {}
-        if use_latex:
-            settings["pgf.texsystem"] = "pdflatex"
-            settings["pgf.rcfonts"] = False
-            settings["pgf.preamble"] = r"\usepackage[T1]{fontenc}\usepackage{newtxtext,newtxmath}"
-            settings["axes.unicode_minus"] = False  # LaTeX handles the minus sign itself
-            save_kw["backend"] = "pgf"
-        with mpl.rc_context(settings):
-            fig = plt.figure(figsize=figsize, layout="constrained")
-            draw(fig)
-            fig.savefig(pdf_file, bbox_inches="tight", pad_inches=0.02, **save_kw)
-            plt.close(fig)
-
     pdf_file = Path(pdf_file)
     pdf_file.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        _render(usetex)
-    except Exception as err:  # LaTeX missing or a LaTeX package missing
-        if not usetex:
-            raise
-        logger.warning(f"LaTeX rendering failed ({err}); using Times New Roman instead.")
-        plt.close("all")
-        _render(False)
+    with mpl.rc_context(dict(PAPER_RC, **(rc or {}))):
+        fig = plt.figure(figsize=figsize, layout="constrained")
+        draw(fig)
+        saved = False
+        if usetex:
+            try:
+                with mpl.rc_context(PGF_RC):
+                    fig.savefig(pdf_file, backend="pgf", bbox_inches="tight", pad_inches=0.02)
+                saved = True
+            except Exception as err:  # LaTeX missing or a LaTeX package missing
+                logger.warning(f"LaTeX rendering failed ({err}); using Times New Roman instead.")
+        if not saved:
+            fig.savefig(pdf_file, bbox_inches="tight", pad_inches=0.02)
     print(f"Figure saved to {pdf_file}")
-    return pdf_file
+    return fig
+
+
+def show_figures():
+    """Display all the open figures (blocks until their windows are closed)."""
+    plt.show()
 
 
 # ============================================================================
@@ -282,17 +285,17 @@ def plot_block_split(gammas, design_sols, out_dir, suffix="", usetex=True, figsi
 # ============================================================================
 # Design drivers versus gamma
 # ============================================================================
-def plot_ddrivers_gamma(rows, panels, pdf_file, usetex=True, figsize=(3.5, 2.4)):
+def plot_ddrivers_gamma(table, panels, pdf_file, usetex=True, figsize=(3.5, 2.4)):
     """Optimized design drivers versus gamma, one panel per quantity (shared,
     logarithmic gamma axis).
 
-    rows: (gamma, {(block name, attribute): value}, losses, mass).
-    panels: one entry per panel, (y label, scale, [(key, legend label or None), ...]),
-        e.g. [("$f_{sw}$ (kHz)", 1e-3, [(("xCell", "fSw"), None)])]. A legend is
-        drawn in the panels holding several curves.
+    table: result table of the sweep (see helpers.result_row).
+    panels: one entry per panel, (y label, scale, [(column, legend label or None), ...]),
+        e.g. [("$f_{sw}$ (kHz)", 1e-3, [("xCell.fSw", None)])]. A legend is drawn in
+        the panels holding several curves.
     """
-    rows = sorted(rows, key=lambda r: r[0])
-    gammas = np.array([r[0] for r in rows])
+    table = table.sort_values("gamma")
+    gammas = table["gamma"].to_numpy()
     small = figsize[0] < 2.5  # half-column figure: fewer gamma ticks, smaller legend
     ticks = [t for t in (0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0)
              if gammas.min() * 0.99 <= t <= gammas.max() * 1.01]
@@ -300,11 +303,10 @@ def plot_ddrivers_gamma(rows, panels, pdf_file, usetex=True, figsize=(3.5, 2.4))
     def draw(fig):
         axs = np.atleast_1d(fig.subplots(len(panels), 1, sharex=True))
         for ax, (ylabel, scale, curves) in zip(axs, panels):
-            for k, (key, label) in enumerate(curves):
-                y = np.array([r[1][key] for r in rows]) * scale
+            for k, (column, label) in enumerate(curves):
                 color = "k" if len(curves) == 1 else BLOCK_COLORS[k]
-                ax.plot(gammas, y, color=color, linewidth=0.8, marker="o", markersize=3,
-                        label=label)
+                ax.plot(gammas, table[column].to_numpy() * scale, color=color, linewidth=0.8,
+                        marker="o", markersize=3, label=label)
             ax.set_ylabel(ylabel)
             ax.grid(True, which="major", linestyle=":", linewidth=0.5, color="0.7")
             ax.margins(y=0.12)

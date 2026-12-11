@@ -16,7 +16,6 @@ from .design_drivers import *
 from .components.capacitor import *
 from .optim_dc_design import (
     optim_dc_converter,
-    get_objective_value,
     sweep_gamma,
 )
 from .designers.base import DesignConnections

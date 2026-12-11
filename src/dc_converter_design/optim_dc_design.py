@@ -7,12 +7,9 @@ minimized with SLSQP (scipy); each evaluation of J solves the design loop
 (DesignSolver). sweep_gamma runs one optimization per value of gamma, in parallel.
 """
 
-import glob
 import logging
-import pickle
 from copy import deepcopy
 from datetime import datetime
-from pickle import PicklingError
 
 import numpy as np
 from scipy.optimize import Bounds, minimize
@@ -120,18 +117,6 @@ def objective_function(x, designer_chain, params, gamma, details=False, ref=None
         }
 
 
-def get_objective_value(file):
-    """Design of an optimization result file: objective_function at the optimum,
-    with details (objective value, designer chain and DesignSolution)."""
-    with open(file, "rb") as f:
-        datas = pickle.load(f)
-    params = get_params(datas["designer_chain"])
-    return objective_function(
-        datas["solution"].x, datas["designer_chain"], params, datas["gamma"], details=True,
-        ref=datas.get("ref"), bounds=datas.get("bounds"),
-    )
-
-
 counter = 0
 
 
@@ -148,12 +133,9 @@ def iteration_display(optim_res, params, bounds=None):
                    " | ".join(text)}")
 
 
-def optim_dc_converter(
-    designer_chain, gamma=0.5, method="SLSQP", basename="dc_converter_optim", iter_callback=None,
-    ref=None, bounds=None,
-) -> str:
-    """Optimize the continuous design drivers of a chain for one value of gamma
-    and save the results to ``{basename}_NNN.pkl`` (see save_results).
+def optim_dc_converter(designer_chain, gamma=0.5, method="SLSQP", iter_callback=None,
+                       ref=None, bounds=None):
+    """Optimize the continuous design drivers of a chain for one value of gamma.
 
     The cost is (paper, eq. (11)) J = (1 - gamma) * m / m0 + gamma * P / P0, m being
     the mass of the passive components and P the total losses; it is minimized
@@ -161,159 +143,83 @@ def optim_dc_converter(
     centre of this box. ref = (m0, P0): mass and losses normalizing the cost; if
     None, those of the design given by the current design drivers of the chain.
     bounds: per-component bounds {(block name, attribute): (lb, ub)} replacing the
-    global ones of get_param_bounds; they are saved with the results.
+    global ones of get_param_bounds.
     iter_callback(intermediate_result, params): called at each iteration.
-    Returns the name of the result file (the scipy result if it failed).
+
+    The chain is left with the optimized design drivers. Returns a dict:
+        gamma, success (bool), message, nit (iterations), nfev (evaluations of J),
+        elapsed_s (computation time), date (end of the optimization),
+        objective (J at the optimum), designer_chain, design_solution (design at
+        the optimum, a DesignSolution), ref, bounds, solution (scipy result).
     """
     tic = datetime.now()
     if ref is None:
         ref = DesignSolver().solve(designer_chain, verbose=False).weight_and_losses()
     ref = (float(ref[0]), float(ref[1]))
-    # TODO: maybe make a copy of the initial designer chain ?
     params = get_params(designer_chain)
     if iter_callback is None:
         def _callback(intermediate_result):
             return iteration_display(intermediate_result, params, bounds)
     else:
-        def _callback(intermediate_result): return iter_callback(intermediate_result, params)
+        def _callback(intermediate_result):
+            return iter_callback(intermediate_result, params)
     x0 = [0.5] * len(params)
-    n_var = len(x0)
     iteration_display.counter = 0
     sol = minimize(
         objective_function,
         x0,
         (designer_chain, params, gamma, False, ref, bounds),
         method,
-        bounds=[(0, 1)] * n_var,
-        options={
-            "disp": True,
-        },
+        bounds=[(0, 1)] * len(params),
+        options={"disp": True},
         callback=_callback,
     )
-
+    # design at the optimum (the last evaluation of J may be a finite-difference step)
+    set_vector(params, sol.x, bounds)
+    ds_sol = DesignSolver().solve(designer_chain, verbose=False)
     toc = datetime.now()
     print(f"optimization finished in {(toc - tic).total_seconds():.1f} s")
-    if sol.success:
-        # design at the optimum (the chain holds the optimized design drivers)
-        ds_sol = DesignSolver().solve(designer_chain, verbose=False)
-        # TODO: add initial ddrivers and final ddrivers values,
-        # TODO: and may be initial design_solution
-        results = {
-            "solution": sol,
-            "designer_chain": designer_chain,
-            "design_solution": ds_sol,
-            "method": method,
-            "x0": x0,
-            "gamma": gamma,
-            "ref": ref,  # (m0, P0) normalizing the objective
-            "bounds": bounds,  # per-component bounds (needed to read solution.x back)
-            "date": toc,
-            "elapsed_s": (toc - tic).total_seconds(),  # computation time of this optimization
-        }
-        try:
-            filename = save_results(basename, results)
-            return filename
-        except PicklingError:
-            logger.error("could not save the optimization results")
-            return sol
-    else:
-        print(f"optimization failed: {sol.message}")
-        return sol
+    if not sol.success:
+        logger.warning(f"gamma={gamma:.3g}: optimization failed: {sol.message}")
+    return {
+        "gamma": float(gamma),
+        "success": bool(sol.success),
+        "message": str(sol.message),
+        "nit": int(sol.get("nit", 0)),
+        "nfev": int(sol.get("nfev", 0)),
+        "elapsed_s": (toc - tic).total_seconds(),
+        "date": toc,
+        "objective": float(sol.fun),
+        "designer_chain": designer_chain,
+        "design_solution": ds_sol,
+        "ref": ref,
+        "bounds": bounds,
+        "solution": sol,
+    }
 
 
-def sweep_gamma(designer_chain, neval=12, nproc=4, base_name="sweep_gamma", gamma_values=None,
-                ref=None, bounds=None):
+def sweep_gamma(designer_chain, gamma_values, nproc=4, ref=None, bounds=None):
     """One optimization (optim_dc_converter) per value of gamma, nproc in parallel.
 
-    gamma_values: values of gamma; if None, neval values spaced logarithmically
-        between 1e-4 and 0.2.
-    base_name: the result of the k-th optimization is saved to
-        ``{base_name}_{k:02d}_NNN.pkl``.
-    ref, bounds: see optim_dc_converter; ref is computed once, from the design
-        given by the current design drivers, so that all the optimizations share it.
+    Each optimization works on its own copy of the chain. ref, bounds: see
+    optim_dc_converter; ref is computed once, from the design given by the
+    current design drivers, so that all the optimizations share it.
+    Returns the list of the results of optim_dc_converter, in the order of
+    gamma_values.
     """
-    if gamma_values is None:
-        gamma_values = np.logspace(-4, np.log10(0.2), neval)
     if ref is None:
         ref = DesignSolver().solve(designer_chain, verbose=False).weight_and_losses()
-
-    args_list = [(deepcopy(designer_chain), k, gamma_values[k], base_name, ref, bounds)
-                 for k in range(neval)]
+    args_list = [(deepcopy(designer_chain), g, ref, bounds) for g in gamma_values]
     tic = datetime.now()
-    print(f"gamma sweep: {neval} optimizations on {nproc} processes")
-    process_map(f_sweep, args_list, max_workers=nproc)
+    print(f"gamma sweep: {len(args_list)} optimizations on {nproc} processes")
+    results = process_map(f_sweep, args_list, max_workers=nproc)
     toc = datetime.now()
     print(f"gamma sweep finished in {(toc - tic).total_seconds():.1f} s")
+    return results
 
 
 def f_sweep(args):
     """One optimization of the sweep, run in a separate process.
-    args = (designer_chain, index k, gamma, base_name, (m0, P0), bounds)."""
-    optim_dc_converter(
-        args[0],
-        gamma=args[2],
-        method="SLSQP",
-        basename=f"{args[3]}_{args[1]:02d}",
-        ref=args[4],
-        bounds=args[5],
-    )
-
-
-# --- PLOT UTILS ---
-
-
-def get_optims_data(files):
-    """
-    retrieve from optim results files : (weights, losses, gammas, design_sols)
-    """
-    n_files = len(files)
-    optim_results = {
-        k: np.zeros(n_files)
-        for k in [
-            "total_losses",
-            "fSw",
-            "total_weights",
-            "gammas",
-            "filter_weights",
-            "filter_losses",
-            "efficiency",
-        ]
-    }
-    design_sols = []
-
-    for kFile, f in enumerate(files):
-        with open(f, "rb") as fd:
-            datas = pickle.load(fd)
-        r = get_objective_value(f)
-
-        optim_results["gammas"][kFile] = datas["gamma"]
-        design_sols.append(r["design_solver_sol"])
-        weight, losses = r["design_solver_sol"].weight_and_losses()
-        optim_results["total_weights"][kFile] = weight
-        optim_results["total_losses"][kFile] = losses
-        # we assume we have only one xCell
-        optim_results["fSw"][kFile] = r["design_solver_sol"].xCells[0].ddrivers.fSw
-        # we assume LVSource is the last block
-        LvSource = r["design_solver_sol"].blocks[-1].ddrivers
-        efficiency = (
-            LvSource.v
-            * LvSource.i
-            / (LvSource.v * LvSource.i + optim_results["total_losses"][kFile])
-        )
-        optim_results["efficiency"][kFile] = efficiency
-        optim_results["filter_losses"][kFile] = r["design_solver_sol"].filter_losses()
-
-    return optim_results, design_sols
-
-
-def save_results(basename, results):
-    """Save optimization results to ``{basename}_NNN.pkl``, NNN being the first
-    free number. Returns the name of the file."""
-    n_id = len(glob.glob(f"{basename}*.pkl"))
-    final_filename = f"{basename}_{n_id:03d}.pkl"
-    with open(final_filename, "wb") as file:
-        pickle.dump(results, file)
-    return final_filename
-
-
-# eof
+    args = (designer_chain, gamma, (m0, P0), bounds)."""
+    chain, gamma, ref, bounds = args
+    return optim_dc_converter(chain, gamma=gamma, method="SLSQP", ref=ref, bounds=bounds)

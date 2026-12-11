@@ -24,13 +24,14 @@ Usage, from the root of the repository:
     uv run python examples/buckboost.py                  # default design, sweep, figures
     uv run python examples/buckboost.py --design-only    # default design only
     uv run python examples/buckboost.py --figures-only   # figures from the last sweep
+    uv run python examples/buckboost.py --no-show        # do not display the figures
 
-Everything is written to the output/ folder.
+The results of the sweep are saved in output/buckboost_results.csv, one row per
+value of gamma; the figures are saved in output/figures/ and displayed at the end.
 """
 
 import argparse
 import logging
-import pickle
 from copy import deepcopy
 from datetime import datetime
 
@@ -52,24 +53,25 @@ from dc_converter_design.optim_dc_design import (
     MIN_DUTY_RATIO,
     get_param_bounds,
     get_params,
-    save_results,
 )
 from dc_converter_design.types import DesignerSide
-from figures import plot_block_split, plot_ddrivers_gamma, plot_front
+from figures import plot_block_split, plot_ddrivers_gamma, plot_front, show_figures
 from helpers import (
     DEFAULT_DDRIVERS,
     FIGURES_DIR,
     apply_default_ddrivers,
-    clear_results,
     gamma_label,
     print_optim_variables,
-    result_files,
-    results_dir,
+    read_results,
+    result_row,
+    results_csv,
+    set_drivers_from_row,
+    write_results,
 )
-from tables import print_ddrivers_rows, print_front_rows
+from tables import print_ddrivers_table, print_front_table
 
 logger = logging.getLogger(__name__)
-CASE = "buckboost"  # results in output/buckboost/
+CASE = "buckboost"  # results in output/buckboost_results.csv
 
 # ============================================================================
 # Specifications (Table IV of the paper)
@@ -271,13 +273,15 @@ def joint_objective(x, chains, params, gamma, ref):
     return (1 - gamma) * mass / ref[0] + gamma * losses / ref[1]
 
 
-def optim_buckboost(chains, gamma, basename, ref, max_restarts=10):
-    """SLSQP optimization of both stages; the results are saved to a pickle file.
+def optim_buckboost(chains, gamma, ref, max_restarts=10):
+    """SLSQP optimization of both stages, for one value of gamma.
 
     ref = (m0, P0) normalizes the cost. The cost is also divided by its value at
     the current point, and SLSQP is restarted from its result with an updated
     scale until the relative improvement is below 1e-6 (SLSQP otherwise tends to
-    stop early). Returns the name of the result file.
+    stop early). The chains are left with the optimized design drivers.
+    Returns a dict with the same keys as optim_dc_converter (design_solutions:
+    the DesignSolutions of both stages).
     """
     tic = datetime.now()
     params = get_all_params(chains)
@@ -294,91 +298,89 @@ def optim_buckboost(chains, gamma, basename, ref, max_restarts=10):
             x = sol.x
         if improvement < 1e-6:
             break
-    sol.x, sol.fun, sol.nit, sol.nfev = x, joint_objective(x, chains, params, gamma, ref), nit, nfev
+    objective = joint_objective(x, chains, params, gamma, ref)
     set_vector(params, x)  # the chains hold the optimized design drivers
     toc = datetime.now()
-    results = {
-        "solution": sol,
-        "chains": chains,
-        "design_solutions": solve_stages(chains),
-        "gamma": gamma,
-        "ref": ref,             # (m0, P0) normalizing the cost
-        "bounds": BB_BOUNDS,    # per-component bounds of this optimization
-        "v_link": chains[0][-1].ddrivers.v,
-        "date": toc,
-        "elapsed_s": (toc - tic).total_seconds(),
-    }
     if not sol.success:
         logger.warning(f"gamma={gamma:.3g}: {sol.message}")
-    return save_results(basename, results)
+    return {
+        "gamma": float(gamma),
+        "success": bool(sol.success),
+        "message": str(sol.message),
+        "nit": nit,
+        "nfev": nfev,
+        "elapsed_s": (toc - tic).total_seconds(),
+        "date": toc,
+        "objective": float(objective),
+        "chains": chains,
+        "design_solutions": solve_stages(chains),
+        "ref": ref,
+        "bounds": BB_BOUNDS,
+    }
 
 
 def _sweep_worker(args):
-    chains, k, gamma, base_name, ref = args
-    return optim_buckboost(chains, gamma, basename=f"{base_name}_{k:02d}", ref=ref)
+    chains, gamma, ref = args
+    return optim_buckboost(chains, gamma, ref)
 
 
-def sweep_gamma_buckboost(chains, gamma_values, ref, base_name, nproc=N_PROC):
-    """One joint optimization per value of gamma, nproc in parallel."""
+def sweep_gamma_buckboost(chains, gamma_values, ref, nproc=N_PROC):
+    """One joint optimization per value of gamma, nproc in parallel; returns the
+    list of the results of optim_buckboost, in the order of gamma_values."""
     # a deep copy of the whole list keeps C_link shared between the two chains
-    args = [(deepcopy(chains), k, g, base_name, ref) for k, g in enumerate(gamma_values)]
+    args = [(deepcopy(chains), g, ref) for g in gamma_values]
     tic = datetime.now()
-    process_map(_sweep_worker, args, max_workers=nproc)
+    results = process_map(_sweep_worker, args, max_workers=nproc)
     print(f"Sweep done in {(datetime.now() - tic).total_seconds():.1f} s")
+    return results
 
 
 # ============================================================================
 # Results
 # ============================================================================
-def load_results(files):
-    """Read the sweep results: rows for the Pareto table, the design-driver
-    table, the split between stages, and the design solutions of each point."""
-    rows_front, rows_dd, stage_rows, sols_rows = [], [], [], []
-    for f in files:
-        with open(f, "rb") as fd:
-            d = pickle.load(fd)
-        mass, losses = totals(d["design_solutions"])
-        sol = d["solution"]
-        rows_front.append((d["gamma"], losses, mass, d["elapsed_s"], d["date"],
-                           int(sol.get("nit", 0)), int(sol.get("nfev", 0))))
-        values = {(dd.name, a): float(getattr(dd, a)) for dd, a in get_all_params(d["chains"])}
-        rows_dd.append((d["gamma"], values, losses, mass))
-        stage_rows.append((d["gamma"], [s.weight_and_losses() for s in d["design_solutions"]],
-                           [_xcell(ch).ddrivers.fSw for ch in d["chains"]]))
-        sols_rows.append((d["gamma"], d["design_solutions"]))
-    return rows_front, rows_dd, stage_rows, sols_rows
+STAGE_LABELS = ["A", "B"]
 
 
-def print_stage_split(stage_rows):
+def designs_of(table):
+    """Designs of the result table, computed again from their design drivers:
+    list of the stage DesignSolutions of each row, in the order of the table."""
+    designs = []
+    for _, row in table.iterrows():
+        chains = default_chains()
+        set_drivers_from_row(get_all_params(chains), row)
+        designs.append(solve_stages(chains))
+    return designs
+
+
+def print_stage_split(table, designs):
     print("\n" + "=" * 80)
     print("Split between the stages")
     print("=" * 80)
     print(f"{'gamma':>9s} | {'A: mass':>9s} {'losses':>8s} {'fSw':>7s} | "
           f"{'B: mass':>9s} {'losses':>8s} {'fSw':>7s}")
     print(f"{'':>9s} | {'(kg)':>9s} {'(kW)':>8s} {'(kHz)':>7s} | {'(kg)':>9s} {'(kW)':>8s} {'(kHz)':>7s}")
-    for g, wl, fsw in sorted(stage_rows, key=lambda r: r[0]):
-        (ma, pa), (mb, pb) = wl
-        print(f"{gamma_label(g):>9s} | {ma:9.1f} {pa / 1e3:8.2f} {fsw[0] / 1e3:7.1f} | "
-              f"{mb:9.1f} {pb / 1e3:8.2f} {fsw[1] / 1e3:7.1f}")
+    for (_, row), sols in zip(table.iterrows(), designs):
+        (ma, pa), (mb, pb) = [s.weight_and_losses() for s in sols]
+        print(f"{gamma_label(row['gamma']):>9s} | {ma:9.1f} {pa / 1e3:8.2f} "
+              f"{row['xCell_A.fSw'] / 1e3:7.1f} | {mb:9.1f} {pb / 1e3:8.2f} "
+              f"{row['xCell_B.fSw'] / 1e3:7.1f}")
 
 
-def paper_outputs(files, sols_default):
-    """Tables and figures of Section IV.B, from the sweep results."""
-    rows_front, rows_dd, stage_rows, sols_rows = load_results(files)
-    print_front_rows(rows_front)
-    print_stage_split(stage_rows)
-    print_ddrivers_rows(rows_dd, caption="Optimized design drivers of the buck-boost "
-                        "along the Pareto front", label="tab:ddrivers_buckboost")
+def paper_outputs(table, sols_default):
+    """Tables and figures of Section IV.B, from the result table."""
+    print_front_table(table)
+    designs = designs_of(table)
+    print_stage_split(table, designs)
+    print_ddrivers_table(table)
+    gammas = table["gamma"].to_numpy()
     # switching frequencies of both stages versus gamma, full column width
-    plot_ddrivers_gamma(rows_dd, [(r"$f_{\mathrm{sw}}$ (kHz)", 1e-3,
-                                   [(("xCell_A", "fSw"), "Stage A"),
-                                    (("xCell_B", "fSw"), "Stage B")])],
+    plot_ddrivers_gamma(table, [(r"$f_{\mathrm{sw}}$ (kHz)", 1e-3,
+                                 [("xCell_A.fSw", "Stage A"), ("xCell_B.fSw", "Stage B")])],
                         FIGURES_DIR / "ddrivers_buckboost_fsw_full.pdf", figsize=(3.5, 1.9))
-    plot_front([r[0] for r in rows_front], [r[2] for r in rows_front], [r[1] for r in rows_front],
+    plot_front(gammas, table["mass (kg)"], table["losses (W)"],
                FIGURES_DIR / "pareto_front_buckboost.pdf", reference=totals(sols_default))
-    plot_block_split([g for g, _ in sols_rows], [s for _, s in sols_rows], FIGURES_DIR,
-                     suffix="_buckboost", reference_sol=sols_default,
-                     block_order=BLOCK_ORDER, stage_labels=["A", "B"])
+    plot_block_split(gammas, designs, FIGURES_DIR, suffix="_buckboost",
+                     reference_sol=sols_default, block_order=BLOCK_ORDER, stage_labels=STAGE_LABELS)
 
 
 def main():
@@ -388,6 +390,8 @@ def main():
                        help="compute the default design only")
     group.add_argument("--figures-only", action="store_true",
                        help="tables and figures from the results of the last sweep")
+    parser.add_argument("--no-show", action="store_true",
+                        help="save the figures without displaying them")
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING)
 
@@ -404,21 +408,25 @@ def main():
     if args.design_only:
         return
 
-    # 2. Gamma sweep, both stages optimized together
+    # 2. Gamma sweep, both stages optimized together, saved as a table with one row per gamma
     if not args.figures_only:
         print("\n" + "=" * 80)
         print(f"2. Gamma sweep: {len(GAMMA_VALUES)} optimizations, {N_PROC} in parallel")
         print("=" * 80)
         print("gamma = " + ", ".join(f"{g:.3g}" for g in GAMMA_VALUES))
-        clear_results(CASE)
-        sweep_gamma_buckboost(chains, GAMMA_VALUES, ref, base_name=str(results_dir(CASE) / "gamma"))
+        results = sweep_gamma_buckboost(chains, GAMMA_VALUES, ref)
+        write_results([result_row(r, r["design_solutions"], get_all_params(r["chains"]),
+                                  stage_labels=STAGE_LABELS) for r in results],
+                      results_csv(CASE))
 
     # 3. Tables and figures
-    files = result_files(CASE)
-    if not files:
+    table = read_results(results_csv(CASE))
+    if table is None:
         print("No optimization results: run the script without --figures-only first.")
         return
-    paper_outputs(files, sols_default)
+    paper_outputs(table, sols_default)
+    if not args.no_show:
+        show_figures()
 
 
 if __name__ == "__main__":

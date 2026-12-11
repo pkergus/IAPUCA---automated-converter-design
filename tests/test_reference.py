@@ -17,7 +17,8 @@ sys.path.insert(0, str(ROOT / "examples"))
 
 import buckboost as bb  # noqa: E402
 import fcml  # noqa: E402
-from dc_converter_design import get_objective_value, solve_design  # noqa: E402
+from dc_converter_design import solve_design  # noqa: E402
+from helpers import read_results, result_row, set_drivers_from_row, write_results  # noqa: E402
 from dc_converter_design.optim_dc_design import get_params, optim_dc_converter  # noqa: E402
 
 REF = json.loads((ROOT / "tests" / "reference.json").read_text(encoding="utf-8"))
@@ -99,16 +100,51 @@ def test_buckboost_front_designs(point):
     assert_same_components(components(sols), point["components"])
 
 
+def test_result_table_roundtrip(tmp_path):
+    """A design written to the result table (CSV) and computed again from the
+    design drivers of its row is identical (FCML and buck-boost)."""
+    from datetime import datetime
+    info = {"gamma": 0.5, "nit": 1, "nfev": 1, "elapsed_s": 1.0, "date": datetime.now(),
+            "success": True}
+    # FCML: one of the reference designs
+    point = REF["fcml"]["front"][5]
+    chain = fcml_default_chain()
+    set_drivers(get_params(chain), point["drivers"])
+    sol = solve_design(chain)
+    write_results([result_row(info, sol, get_params(chain))], tmp_path / "fcml.csv")
+    row = read_results(tmp_path / "fcml.csv").iloc[0]
+    chain2 = fcml_default_chain()
+    set_drivers_from_row(get_params(chain2), row)
+    m, p = solve_design(chain2).weight_and_losses()
+    assert m == pytest.approx(point["mass"], rel=RTOL)
+    assert p == pytest.approx(point["losses"], rel=RTOL)
+    assert row["mass (kg)"] == pytest.approx(point["mass"], rel=RTOL)
+    assert row["L_HV value (H)"] == pytest.approx(point["components"]["L_HV"][0], rel=RTOL)
+    # buck-boost: two stages
+    point = REF["buckboost"]["front"][3]
+    chains = buckboost_default_chains()
+    set_drivers(bb.get_all_params(chains), point["drivers"])
+    sols = bb.solve_stages(chains)
+    write_results([result_row(info, sols, bb.get_all_params(chains), stage_labels=["A", "B"])],
+                  tmp_path / "bb.csv")
+    row = read_results(tmp_path / "bb.csv").iloc[0]
+    chains2 = buckboost_default_chains()
+    set_drivers_from_row(bb.get_all_params(chains2), row)
+    m, p = bb.totals(bb.solve_stages(chains2))
+    assert m == pytest.approx(point["mass"], rel=RTOL)
+    assert p == pytest.approx(point["losses"], rel=RTOL)
+    assert "A.swCellMx losses (W)" in row and "B.swCellMx losses (W)" in row
+
+
 @pytest.mark.slow
-def test_fcml_optimization(tmp_path, monkeypatch):
+def test_fcml_optimization():
     """One SLSQP optimization at gamma = 0.5 (about 40 s)."""
-    monkeypatch.chdir(tmp_path)  # the result file is written in the current folder
     ref = REF["fcml"]["optim_gamma_0.5"]
     m0, p0 = REF["fcml"]["default"]["mass"], REF["fcml"]["default"]["losses"]
-    f = optim_dc_converter(fcml_default_chain(), basename="optim", method="SLSQP", gamma=0.5,
+    r = optim_dc_converter(fcml_default_chain(), method="SLSQP", gamma=0.5,
                            ref=(m0, p0), bounds=fcml.FCML_BOUNDS,
                            iter_callback=lambda r, p: None)
-    r = get_objective_value(f)
-    m, p = r["design_solver_sol"].weight_and_losses()
+    assert r["success"]
+    m, p = r["design_solution"].weight_and_losses()
     assert m == pytest.approx(ref["mass"], rel=1e-6)
     assert p == pytest.approx(ref["losses"], rel=1e-6)

@@ -15,18 +15,19 @@ nP = 2 interleaved legs. The script runs the steps of Section IV.A:
 4. PLECS validation: export of the design obtained for gamma = 0.5, and figures
    of the PLECS simulation results stored in the plecs/ folder.
 
+The results of the sweep are saved in output/fcml_results.csv, one row per value
+of gamma; the figures are saved in output/figures/ and displayed at the end.
+
 Usage, from the root of the repository:
 
     uv run python examples/fcml.py                  # all the steps
     uv run python examples/fcml.py --design-only    # step 1 only
     uv run python examples/fcml.py --figures-only   # steps 3 and 4, from the last sweep
-
-Everything is written to the output/ folder.
+    uv run python examples/fcml.py --no-show        # do not display the figures
 """
 
 import argparse
 import logging
-import pickle
 
 import numpy as np
 
@@ -36,25 +37,26 @@ from dc_converter_design.design_drivers import (
     InductorDDrivers,
     XcellDDrivers,
 )
-from dc_converter_design.optim_dc_design import get_optims_data, get_param_bounds, get_params
-from figures import plot_block_split, plot_ddrivers_gamma, plot_front
+from dc_converter_design.optim_dc_design import get_param_bounds, get_params
+from figures import plot_block_split, plot_ddrivers_gamma, plot_front, show_figures
 from helpers import (
     FIGURES_DIR,
     OUTPUT_DIR,
     PLECS_DIR,
     apply_default_ddrivers,
-    clear_results,
     clip_to_bounds,
-    ddrivers_rows,
     print_optim_variables,
-    result_files,
-    results_dir,
+    read_results,
+    result_row,
+    results_csv,
     set_ddrivers,
+    set_drivers_from_row,
+    write_results,
 )
 from plecs_tools import export_plecs_point, plot_plecs_results
-from tables import print_ddrivers_rows, print_pareto_table
+from tables import print_ddrivers_table, print_front_table
 
-CASE = "fcml"  # results in output/fcml/
+CASE = "fcml"  # results in output/fcml_results.csv
 
 # ============================================================================
 # Specifications (Table III of the paper)
@@ -121,47 +123,41 @@ def default_chain():
     return chain
 
 
-def chain_specs(designer_chain):
-    """Operating point and MacroCell of a chain: (vHv, vLv, iLv, nS, nP)."""
-    xcell = next(d.ddrivers for d in designer_chain if isinstance(d.ddrivers, XcellDDrivers))
-    return (designer_chain[0].ddrivers.v, designer_chain[-1].ddrivers.v,
-            designer_chain[-1].ddrivers.i, xcell.nS, xcell.nP)
-
-
 # ============================================================================
 # Paper outputs
 # ============================================================================
-def paper_outputs(files, ds_default, chain):
-    """Tables and figures of Section IV.A and PLECS export, from the sweep results."""
-    print_pareto_table(files)
-    rows = ddrivers_rows(files)
-    print_ddrivers_rows(rows)
-    # switching frequency versus gamma (Fig. 6), full column width
-    plot_ddrivers_gamma(rows, [(r"$f_{\mathrm{sw}}$ (kHz)", 1e-3, [(("xCell", "fSw"), None)])],
+def designs_of(table):
+    """Designs of the result table, computed again from their design drivers:
+    list of (designer chain, DesignSolution), in the order of the table."""
+    designs = []
+    for _, row in table.iterrows():
+        chain = default_chain()
+        set_drivers_from_row(get_params(chain), row)
+        designs.append((chain, solve_design(chain)))
+    return designs
+
+
+def paper_outputs(table, ds_default):
+    """Tables and figures of Section IV.A, and PLECS export, from the result table."""
+    print_front_table(table)
+    print_ddrivers_table(table)
+    designs = designs_of(table)
+    gammas = table["gamma"].to_numpy()
+
+    # switching frequency versus gamma, full column width
+    plot_ddrivers_gamma(table, [(r"$f_{\mathrm{sw}}$ (kHz)", 1e-3, [("xCell.fSw", None)])],
                         FIGURES_DIR / "ddrivers_fsw.pdf", figsize=(3.5, 1.9))
+    # Pareto front, with the default design (cross) and the design validated in PLECS (red)
+    plot_front(gammas, table["mass (kg)"], table["losses (W)"], FIGURES_DIR / "pareto_front.pdf",
+               highlight_gamma=PLECS_GAMMA, reference=ds_default.weight_and_losses())
+    # mass and losses per block
+    plot_block_split(gammas, [sol for _, sol in designs], FIGURES_DIR, reference_sol=ds_default)
 
-    # the default design (black cross) is only meaningful if the sweep was run
-    # with the same specifications
-    with open(files[0], "rb") as fd:
-        sweep_chain = pickle.load(fd)["designer_chain"]
-    reference = ds_default.weight_and_losses()
-    if chain_specs(sweep_chain) != chain_specs(chain):
-        logging.warning("the sweep was run with other specifications: default design not drawn")
-        reference = None
-    optim_results, design_sols = get_optims_data(files)
-    # Pareto front (Fig. 5), the design validated in PLECS in red
-    plot_front(optim_results["gammas"], optim_results["total_weights"],
-               optim_results["total_losses"], FIGURES_DIR / "pareto_front.pdf",
-               highlight_gamma=PLECS_GAMMA, reference=reference)
-    # mass and losses per block (Fig. 7)
-    plot_block_split(optim_results["gammas"], design_sols, FIGURES_DIR,
-                     reference_sol=ds_default if reference is not None else None)
-
-    # PLECS: export of the validated design, figures of the PLECS results (Figs. 8 and 9)
-    gammas = {f: g for f, g in zip(files, optim_results["gammas"])}
-    plecs_file = min(files, key=lambda f: abs(gammas[f] - PLECS_GAMMA))
-    if np.isclose(gammas[plecs_file], PLECS_GAMMA, rtol=0.02):
-        export_plecs_point(plecs_file, OUTPUT_DIR / "plecs")
+    # PLECS: export of the validated design, figures of the PLECS simulation results
+    k = int(np.argmin(np.abs(gammas - PLECS_GAMMA)))
+    if np.isclose(gammas[k], PLECS_GAMMA, rtol=0.02):
+        chain, sol = designs[k]
+        export_plecs_point(gammas[k], sol, chain, OUTPUT_DIR / "plecs")
     if list(PLECS_DIR.glob("data*.csv")):
         plot_plecs_results(PLECS_DIR, FIGURES_DIR)
 
@@ -173,6 +169,8 @@ def main():
                        help="compute the default design only")
     group.add_argument("--figures-only", action="store_true",
                        help="tables and figures from the results of the last sweep")
+    parser.add_argument("--no-show", action="store_true",
+                        help="save the figures without displaying them")
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING)
 
@@ -190,22 +188,25 @@ def main():
     if args.design_only:
         return
 
-    # 2. Gamma sweep
+    # 2. Gamma sweep, saved as a table with one row per gamma
     if not args.figures_only:
         print("\n" + "=" * 80)
         print(f"2. Gamma sweep: {len(GAMMA_VALUES)} optimizations, {N_PROC} in parallel")
         print("=" * 80)
         print("gamma = " + ", ".join(f"{g:.3g}" for g in GAMMA_VALUES))
-        clear_results(CASE)
-        sweep_gamma(chain, len(GAMMA_VALUES), N_PROC, base_name=str(results_dir(CASE) / "gamma"),
-                    gamma_values=GAMMA_VALUES, ref=(mass0, losses0), bounds=FCML_BOUNDS)
+        results = sweep_gamma(chain, GAMMA_VALUES, N_PROC, ref=(mass0, losses0),
+                              bounds=FCML_BOUNDS)
+        write_results([result_row(r, r["design_solution"], get_params(r["designer_chain"]))
+                       for r in results], results_csv(CASE))
 
     # 3. and 4. Tables, figures and PLECS
-    files = result_files(CASE)
-    if not files:
+    table = read_results(results_csv(CASE))
+    if table is None:
         print("No optimization results: run the script without --figures-only first.")
         return
-    paper_outputs(files, ds_default, chain)
+    paper_outputs(table, ds_default)
+    if not args.no_show:
+        show_figures()
 
 
 if __name__ == "__main__":

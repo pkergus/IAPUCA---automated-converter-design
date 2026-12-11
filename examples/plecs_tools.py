@@ -1,7 +1,6 @@
 """PLECS validation of the FCML design.
 
-- export_plecs_point: writes the design of one optimization result for a PLECS
-  simulation (design drivers, component values and PLECS block parameters), as
+- export_plecs_point: writes one design for a PLECS simulation (design drivers, component values and PLECS block parameters), as
   a Markdown file and an Excel workbook;
 - plot_plecs_results: paper figures of the PLECS simulation results (CSV files
   exported from the PLECS scopes, in the plecs/ folder).
@@ -10,13 +9,11 @@ PLECS itself is not needed: the export records the parameters that the
 dc_converter_design.plecs tools would send to PLECS through its XML-RPC server.
 """
 
-import pickle
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from dc_converter_design import get_objective_value
 from dc_converter_design.design_drivers import CapacitorDDrivers, InductorDDrivers, XcellDDrivers
 from dc_converter_design.optim_dc_design import get_params
 from dc_converter_design.plecs import designers_to_plecs as to_plecs
@@ -43,18 +40,16 @@ class _PlecsRecorder:
         return self.params[(path, param)]
 
 
-def export_plecs_point(file, out_dir):
-    """Write the design of one optimization result file for a PLECS simulation:
-    design drivers, component values and PLECS parameters (block path, parameter,
-    value), in ``plecs_gamma_<gamma>.md`` and ``.xlsx`` in out_dir.
-    Returns the path of the Excel file."""
+def export_plecs_point(gamma, dsol, chain, out_dir):
+    """Write one design for a PLECS simulation: design drivers, component values
+    and PLECS parameters (block path, parameter, value), in
+    ``plecs_gamma_<gamma>.md`` and ``.xlsx`` in out_dir.
+
+    gamma: gamma of the design (for the file names); dsol: its DesignSolution;
+    chain: its designer chain. Returns the path of the Excel file."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
 
-    with open(file, "rb") as fd:
-        gamma = pickle.load(fd)["gamma"]
-    r = get_objective_value(file)
-    dsol, chain = r["design_solver_sol"], r["designer_chain"]
     mass, losses = dsol.weight_and_losses()
 
     # PLECS parameters, in the order the PLECS tools set them
@@ -74,7 +69,6 @@ def export_plecs_point(file, out_dir):
     v_lv, i_lv = dsol.blocks[-1].ddrivers.v, dsol.blocks[-1].ddrivers.i
     summary = [
         ("Pareto point", f"gamma = {gamma:.3g}"),
-        ("Result file", Path(file).name),
         ("Operating point", f"{dsol.blocks[0].ddrivers.v:g} V -> {v_lv:g} V, {i_lv:g} A"),
         ("MacroCell", f"nS = {xcell.nS}, nP = {xcell.nP}, kDesignV = {xcell.kDesignV}"),
         ("IGBT", xcell.igbt._init_file),

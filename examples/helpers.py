@@ -1,17 +1,20 @@
 """Building blocks shared by the examples.
 
-- output folders: everything the examples generate goes to ``output/`` at the
-  root of the repository (optimization results, figures, PLECS exports);
+- output folder: everything the examples generate goes to ``output/`` at the
+  root of the repository (result tables, figures, PLECS exports);
 - default design drivers, used to compute a first design before optimization;
 - helpers to set design drivers by block name and to keep them within the
   optimization bounds;
-- reading of the optimization results (one pickle file per value of gamma).
+- result table of a gamma sweep: one CSV row per value of gamma, with the mass
+  and losses (total and per component), the optimized design drivers, the
+  component values and the computation statistics. Every design of the table
+  can be computed again from its design drivers (set_drivers_from_row).
 """
 
-import pickle
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 from dc_converter_design.design_drivers import (
     CapacitorDDrivers,
@@ -29,22 +32,9 @@ FIGURES_DIR = OUTPUT_DIR / "figures"  # paper figures (PDF)
 PLECS_DIR = ROOT / "plecs"            # PLECS model and simulation results (CSV)
 
 
-def results_dir(case):
-    """Folder of the optimization results of one example (created if needed)."""
-    folder = OUTPUT_DIR / case
-    folder.mkdir(parents=True, exist_ok=True)
-    return folder
-
-
-def clear_results(case):
-    """Delete the optimization results of a previous run of one example."""
-    for f in results_dir(case).glob("*.pkl"):
-        f.unlink()
-
-
-def result_files(case):
-    """Optimization result files of one example, one per value of gamma."""
-    return sorted(str(f) for f in results_dir(case).glob("*.pkl"))
+def results_csv(case):
+    """Result table of the gamma sweep of one example: output/<case>_results.csv."""
+    return OUTPUT_DIR / f"{case}_results.csv"
 
 
 # ============================================================================
@@ -109,11 +99,91 @@ def print_optim_variables(params, bounds_of):
 
 
 # ============================================================================
-# Results
+# Result table of a gamma sweep
 # ============================================================================
 def gamma_label(g):
     """Short label of a gamma value: 2 significant digits."""
     return f"{g:.2g}" if g >= 1e-4 else f"{g:.1e}"
+
+
+def driver_column(dd, attr):
+    """Column of a design driver in the result table: "<block name>.<attribute>"."""
+    return f"{dd.name}.{attr}"
+
+
+def result_row(result, sols, params, stage_labels=None):
+    """One row of the result table, for one optimization.
+
+    result: dict returned by optim_dc_converter (or optim_buckboost): gamma,
+        success, nit, nfev, elapsed_s, date.
+    sols: DesignSolution of the optimized design, or the list of the
+        DesignSolutions of its stages (multi-stage converter).
+    params: design drivers of the design, [(design drivers, attribute)].
+    stage_labels: one label per stage, prefixed to the component names (e.g. "A."),
+        since the stages may contain components with the same name.
+
+    Columns: gamma; total mass and losses; iterations, evaluations, computation
+    time, end time and success of the optimization; design drivers (units of the
+    library: DeltaIN and DeltaVN as fractions, Btarget in T, jTarget in A/mm2,
+    fSw in Hz); then, for each component, its mass, losses, value (H or F) and ESR.
+    """
+    sols = list(sols) if isinstance(sols, (list, tuple)) else [sols]
+    mass = sum(s.weight_and_losses()[0] for s in sols)
+    losses = sum(s.weight_and_losses()[1] for s in sols)
+    row = {
+        "gamma": result["gamma"],
+        "mass (kg)": mass,
+        "losses (W)": losses,
+        "iterations": result["nit"],
+        "evaluations": result["nfev"],
+        "time (s)": result["elapsed_s"],
+        "end time": result["date"].isoformat(timespec="seconds"),
+        "success": result["success"],
+    }
+    for dd, attr in params:
+        row[driver_column(dd, attr)] = float(getattr(dd, attr))
+    for k, sol in enumerate(sols):
+        prefix = f"{stage_labels[k]}." if stage_labels else ""
+        for b in sol.blocks:
+            for name, c in b.components.items():
+                n = prefix + name
+                row[f"{n} mass (kg)"] = float(c.weight)
+                row[f"{n} losses (W)"] = float(c.losses)
+                value = getattr(c, "value", None)
+                if isinstance(value, (int, float, np.floating)):
+                    unit = "H" if type(c).__name__ == "Inductor" else "F"
+                    row[f"{n} value ({unit})"] = float(value)
+                    row[f"{n} ESR (Ohm)"] = float(c.esr)
+    return row
+
+
+def write_results(rows, csv_file):
+    """Write the result table (one row per gamma, sorted by gamma)."""
+    table = pd.DataFrame(rows).sort_values("gamma").reset_index(drop=True)
+    csv_file = Path(csv_file)
+    csv_file.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(csv_file, index=False)
+    print(f"Result table saved to {csv_file}")
+    return table
+
+
+def read_results(csv_file):
+    """Read a result table, or return None if it does not exist."""
+    csv_file = Path(csv_file)
+    return pd.read_csv(csv_file) if csv_file.exists() else None
+
+
+def set_drivers_from_row(params, row):
+    """Set the design drivers params = [(design drivers, attribute)] to the values
+    of one row of a result table (the design can then be computed again)."""
+    for dd, attr in params:
+        setattr(dd, attr, float(row[driver_column(dd, attr)]))
+
+
+def driver_columns(table):
+    """Columns of the design drivers in a result table."""
+    return [c for c in table.columns if "." in c and not c.endswith(")")
+            and c not in ("end time",)]
 
 
 def block_split(design_sol):
@@ -129,17 +199,3 @@ def block_split(design_sol):
             p += float(c.losses)
         split[b.ddrivers.name] = (m, p)
     return split
-
-
-def ddrivers_rows(files):
-    """Rows (gamma, {(block name, attribute): value}, losses, mass) of the
-    single-chain optimization results ``files``."""
-    rows = []
-    for f in files:
-        with open(f, "rb") as fd:
-            data = pickle.load(fd)
-        mass, losses = data["design_solution"].weight_and_losses()
-        values = {(dd.name, attr): float(getattr(dd, attr))
-                  for dd, attr in get_params(data["designer_chain"])}
-        rows.append((data["gamma"], values, losses, mass))
-    return rows
