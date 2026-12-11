@@ -168,16 +168,16 @@ def export_plecs_point(gamma, dsol, chain, out_dir):
 # Figures of the PLECS simulation results
 # ============================================================================
 # measured signals (one, or one per leg / phase) are solid; ripple bounds and
-# targets are dashed in green, as in the PLECS scopes
+# targets are dashed in red, so that they stand out
 _SIG_COLORS = ["k", BLOCK_COLORS[0], BLOCK_COLORS[1], BLOCK_COLORS[2], BLOCK_COLORS[3]]
-_BOUND_COLOR = "#008a17"
+_BOUND_COLOR = "#d62728"
 # smaller text: five figures side by side across the two columns
 _SMALL_RC = {"font.size": 7, "axes.labelsize": 7, "xtick.labelsize": 6,
              "ytick.labelsize": 6, "legend.fontsize": 5.5}
 
 
 def _plot_signals(ax, t, signals, bounds=(), ylabel="", bound_label=None):
-    """signals: [(values, label)], drawn solid; bounds: [values], drawn dashed green
+    """signals: [(values, label)], drawn solid; bounds: [values], drawn dashed red
     (the first one labelled bound_label)."""
     for k, b in enumerate(bounds):
         ax.plot(t, b, color=_BOUND_COLOR, linestyle="--", linewidth=0.7, zorder=1,
@@ -217,7 +217,7 @@ def plot_plecs_results(csv_dir, out_dir, t_max=None, figsize=(1.4, 1.9), usetex=
 
     One figure per block (HV source, HV filter, MacroCell, LV filter, LV source),
     with the voltage on top and the current below, and the bounds set by the
-    design drivers dashed in green (MacroCell: flying-capacitor voltages and
+    design drivers dashed in red (MacroCell: flying-capacitor voltages and
     phase currents, leg 1 black, leg 2 blue); then one figure per quantity of the
     LV star inductors L_LV (current, current density, flux density, losses,
     temperatures) and one for the junction temperatures of the semiconductors.
