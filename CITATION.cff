@@ -58,6 +58,10 @@ authors:
     family-names: Llor
     orcid: "https://orcid.org/0000-0002-5767-8512"
     affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+  - given-names: Guillaume
+    family-names: Gateau
+    orcid: "https://orcid.org/0000-0001-8774-4819"
+    affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
   - given-names: David
     family-names: Bonnafous
     orcid: "https://orcid.org/0000-0002-0389-9512"
@@ -100,6 +104,10 @@ preferred-citation:
     - given-names: Ana
       family-names: Llor
       orcid: "https://orcid.org/0000-0002-5767-8512"
+      affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+    - given-names: Guillaume
+      family-names: Gateau
+      orcid: "https://orcid.org/0000-0001-8774-4819"
       affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
     - given-names: David
       family-names: Bonnafous

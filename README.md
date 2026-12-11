@@ -15,7 +15,7 @@ passive mass.
 This repository contains the framework and the two case studies of the paper
 
 > P. Kergus, T. Meynard, R. Ruelland, G. Fontes, G. Le Goff, M. Fadel,
-> J. Regnier, A. Picot, A. Llor, D. Bonnafous, "An Open-Source Modular Modeling
+> J. Regnier, A. Picot, A. Llor, G. Gateau, D. Bonnafous, "An Open-Source Modular Modeling
 > Framework for Automated Design of Multilevel DC-DC Converters", submitted.
 
 - an interleaved three-level flying capacitor converter (2000 V to 1500 V,
@@ -539,7 +539,7 @@ the *Cite this repository* button of GitHub, from `CITATION.cff`):
   author = {Kergus, Pauline and Meynard, Thierry and Ruelland, R{\'e}gis and
             Fontes, Guillaume and Le Goff, Gregoire and Fadel, Maurice and
             Regnier, Jer{\'e}mi and Picot, Antoine and Llor, Ana and
-            Bonnafous, David},
+            Gateau, Guillaume and Bonnafous, David},
   title  = {An Open-Source Modular Modeling Framework for Automated Design of
             Multilevel {DC-DC} Converters},
   note   = {Submitted},
@@ -556,7 +556,7 @@ on the Zenodo page). To cite the code itself:
   author    = {Kergus, Pauline and Meynard, Thierry and Ruelland, R{\'e}gis and
                Fontes, Guillaume and Le Goff, Gregoire and Fadel, Maurice and
                Regnier, Jer{\'e}mi and Picot, Antoine and Llor, Ana and
-               Bonnafous, David},
+               Gateau, Guillaume and Bonnafous, David},
   title     = {{IAPUCA}: modular design of multilevel {DC-DC} converters},
   publisher = {Zenodo},
   year      = {2026},

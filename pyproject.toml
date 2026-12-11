@@ -15,6 +15,7 @@ authors = [
     {name = "Jerémi Regnier"},
     {name = "Antoine Picot"},
     {name = "Ana Llor"},
+    {name = "Guillaume Gateau"},
     {name = "David Bonnafous"},
 ]
 keywords = ["power electronics", "DC-DC converter", "multilevel converter",
