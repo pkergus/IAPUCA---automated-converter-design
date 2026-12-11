@@ -529,13 +529,14 @@ In particular:
 
 IAPUCA is distributed under the CeCILL license (see `LICENSE`).
 
-If you use IAPUCA in your work, please cite the paper above:
+If you use IAPUCA in your work, please cite the paper above (also given by
+the *Cite this repository* button of GitHub, from `CITATION.cff`):
 
 ```bibtex
 @unpublished{kergus2027iapuca,
   author = {Kergus, Pauline and Meynard, Thierry and Ruelland, R{\'e}gis and
-            Fontes, Guillaume and Le Goff, Gr{\'e}goire and Fadel, Maurice and
-            Regnier, J{\'e}r{\'e}mi and Picot, Antoine and Llor, Ana and
+            Fontes, Guillaume and Le Goff, Gregoire and Fadel, Maurice and
+            Regnier, Jer{\'e}mi and Picot, Antoine and Llor, Ana and
             Bonnafous, David},
   title  = {An Open-Source Modular Modeling Framework for Automated Design of
             Multilevel {DC-DC} Converters},

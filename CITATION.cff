@@ -1,0 +1,107 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+title: "IAPUCA: modular design of multilevel DC-DC converters"
+type: software
+version: 1.0.0
+license: CECILL-2.1
+repository-code: "https://github.com/pkergus/IAPUCA---automated-converter-design"
+abstract: >-
+  Open-source Python framework for the automated design of non-isolated
+  multilevel DC-DC converters. A converter is described as a chain of two-port
+  design blocks (terminal sources, a series-parallel commutation cell called the
+  MacroCell, series inductors and shunt capacitors), each sizing its components
+  from the quantities exchanged with its neighbours and from a few normalized
+  design drivers. The design loop created by the interconnection is solved
+  generically, and the continuous design drivers are optimized to trade off
+  losses against passive mass.
+keywords:
+  - power electronics
+  - DC-DC converter
+  - multilevel converter
+  - design automation
+  - multi-objective optimization
+authors:
+  - given-names: Pauline
+    family-names: Kergus
+    orcid: "https://orcid.org/0000-0001-8601-0813"
+    affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+  - given-names: Thierry
+    family-names: Meynard
+    orcid: "https://orcid.org/0000-0003-3252-0994"
+    affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+  - given-names: Régis
+    family-names: Ruelland
+    affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+  - given-names: Guillaume
+    family-names: Fontes
+    orcid: "https://orcid.org/0000-0001-8026-2729"
+    affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+  - given-names: Gregoire
+    family-names: Le Goff
+    orcid: "https://orcid.org/0000-0001-5795-2596"
+    affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+  - given-names: Maurice
+    family-names: Fadel
+    orcid: "https://orcid.org/0000-0002-0569-2574"
+    affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+  - given-names: Jerémi
+    family-names: Regnier
+    orcid: "https://orcid.org/0009-0003-3304-240X"
+    affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+  - given-names: Antoine
+    family-names: Picot
+    orcid: "https://orcid.org/0000-0003-2919-8447"
+    affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+  - given-names: Ana
+    family-names: Llor
+    orcid: "https://orcid.org/0000-0002-5767-8512"
+    affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+  - given-names: David
+    family-names: Bonnafous
+    orcid: "https://orcid.org/0000-0002-0389-9512"
+    affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+preferred-citation:
+  type: unpublished
+  title: "An Open-Source Modular Modeling Framework for Automated Design of Multilevel DC-DC Converters"
+  authors:
+    - given-names: Pauline
+      family-names: Kergus
+      orcid: "https://orcid.org/0000-0001-8601-0813"
+      affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+    - given-names: Thierry
+      family-names: Meynard
+      orcid: "https://orcid.org/0000-0003-3252-0994"
+      affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+    - given-names: Régis
+      family-names: Ruelland
+      affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+    - given-names: Guillaume
+      family-names: Fontes
+      orcid: "https://orcid.org/0000-0001-8026-2729"
+      affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+    - given-names: Gregoire
+      family-names: Le Goff
+      orcid: "https://orcid.org/0000-0001-5795-2596"
+      affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+    - given-names: Maurice
+      family-names: Fadel
+      orcid: "https://orcid.org/0000-0002-0569-2574"
+      affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+    - given-names: Jerémi
+      family-names: Regnier
+      orcid: "https://orcid.org/0009-0003-3304-240X"
+      affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+    - given-names: Antoine
+      family-names: Picot
+      orcid: "https://orcid.org/0000-0003-2919-8447"
+      affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+    - given-names: Ana
+      family-names: Llor
+      orcid: "https://orcid.org/0000-0002-5767-8512"
+      affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+    - given-names: David
+      family-names: Bonnafous
+      orcid: "https://orcid.org/0000-0002-0389-9512"
+      affiliation: "LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France"
+  notes: Submitted
+  year: 2026
