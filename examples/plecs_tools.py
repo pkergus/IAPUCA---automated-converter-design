@@ -194,34 +194,54 @@ def _plot_signals(ax, t, signals, bounds=(), ylabel="", bound_label=None):
         ax.set_ylim(values.mean() * 0.95, values.mean() * 1.05)
 
 
-def plot_plecs_results(csv_dir, out_dir, t_blocks=0.5e-3, t_inductor=2.5e-3,
-                       figsize=(1.4, 1.9), usetex=True, titles=True):
-    """Figures of the PLECS validation (CSV files exported from the PLECS scopes).
+def _legend_below(ax):
+    """Legend below the axes, two columns read row by row (signals, then the bounds
+    or target): every figure has two legend rows, so that the axes stay aligned
+    when the figures are placed side by side."""
+    handles, labels = ax.get_legend_handles_labels()
+    order = ([k for k, lbl in enumerate(labels) if lbl not in ("bounds", "target")]
+             + [k for k, lbl in enumerate(labels) if lbl in ("bounds", "target")])
+    entries = [(handles[k], labels[k]) for k in order]
+    nrow = -(-len(entries) // 2)
+    entries = [entries[r * 2 + c] for c in range(2) for r in range(nrow)
+               if r * 2 + c < len(entries)]
+    ax.legend(*zip(*entries), loc="upper center", bbox_to_anchor=(0.5, -0.27), ncol=2,
+              frameon=False, handlelength=1.2, columnspacing=0.8, labelspacing=0.2,
+              borderaxespad=0.0)
+
+
+def plot_plecs_results(csv_dir, out_dir, t_max=None, figsize=(1.4, 1.9), usetex=True,
+                       titles=True):
+    """Figures of the PLECS validation (CSV files exported from the PLECS scopes),
+    from the start-up of the converter.
 
     One figure per block (HV source, HV filter, MacroCell, LV filter, LV source),
-    with the voltage on top and the current below, and the ripple bounds set by
-    the design drivers dashed in green (MacroCell: leg 1 black, leg 2 blue); then
-    one figure per quantity of the LV star inductors L_LV (current, current
-    density, flux density, losses, temperatures). Each figure is sized to be
-    placed five side by side across the two columns (0.19\\textwidth each).
-    t_blocks: time window of the waveforms; t_inductor: time window of the
-    averaged L_LV losses and temperatures (s). Returns the list of PDF files.
+    with the voltage on top and the current below, and the bounds set by the
+    design drivers dashed in green (MacroCell: flying-capacitor voltages and
+    phase currents, leg 1 black, leg 2 blue); then one figure per quantity of the
+    LV star inductors L_LV (current, current density, flux density, losses,
+    temperatures) and one for the junction temperatures of the semiconductors.
+    Each figure is sized to be placed five side by side across the two columns
+    (0.19\\textwidth each).
+    t_max: end of the time window (s); None: the whole simulation.
+    Returns the list of PDF files.
     """
     csv_dir, out_dir = Path(csv_dir), Path(out_dir)
 
-    def _load(name, t_max):
+    def _load(name):
         df = pd.read_csv(csv_dir / name)
-        df = df[df["Time"] <= t_max * (1 + 1e-9)]
+        if t_max is not None:
+            df = df[df["Time"] <= t_max * (1 + 1e-9)]
         return df["Time"].values * 1e3, df  # time in ms
 
     files = []
 
     # --- blocks: voltage (top) and current (bottom) ---
-    t, hvs = _load("dataHVsource.csv", t_blocks)
-    _, hvf = _load("dataHVfilter.csv", t_blocks)
-    _, mc = _load("dataMacroCell.csv", t_blocks)
-    _, lvf = _load("dataLVfilter.csv", t_blocks)
-    _, lvs = _load("dataLVsource.csv", t_blocks)
+    t, hvs = _load("dataHVsource.csv")
+    th, hvf = _load("dataHVfilter.csv")
+    tm, mc = _load("dataMacroCell.csv")
+    tl, lvf = _load("dataLVfilter.csv")
+    ts, lvs = _load("dataLVsource.csv")
     blocks = [
         # (file name, title, (time, voltage signals, voltage bounds),
         #  (time, current signals, current bounds))
@@ -229,24 +249,24 @@ def plot_plecs_results(csv_dir, out_dir, t_blocks=0.5e-3, t_inductor=2.5e-3,
          (t, [(hvs["source1:vS2:1"], None)], []),
          (t, [(hvs["source1:iS2:1"], None)], [])),
         ("plecs_hv_filter", "HV filter",
-         (hvf["Time"] * 1e3, [(hvf["HV filter (DC only):vS:1"], None)],
+         (th, [(hvf["HV filter (DC only):vS:1"], None)],
           [hvf["HV filter (DC only):vS:2"], hvf["HV filter (DC only):vS:3"]]),
-         (hvf["Time"] * 1e3, [(hvf["HV filter (DC only):iS:1"], None)],
+         (th, [(hvf["HV filter (DC only):iS:1"], None)],
           [hvf["HV filter (DC only):iS:2"], hvf["HV filter (DC only):iS:3"]])),
         # MacroCell: flying-capacitor voltages and phase currents of the two legs
         ("plecs_macrocell", "MacroCell",
-         (mc["Time"] * 1e3, [(mc["macroCell:vS:3"], "leg 1"), (mc["macroCell:vS:4"], "leg 2")], []),
-         (mc["Time"] * 1e3, [(mc["macroCell:iS:1"], "leg 1"), (mc["macroCell:iS:2"], "leg 2")],
+         (tm, [(mc["macroCell:vS:3"], "leg 1"), (mc["macroCell:vS:4"], "leg 2")],
+          [mc["upperBound"], mc["lowerBound"]]),
+         (tm, [(mc["macroCell:iS:1"], "leg 1"), (mc["macroCell:iS:2"], "leg 2")],
           [mc["macroCell:iS:3"], mc["macroCell:iS:4"]])),
         # LV filter: PLECS counts the current towards the MacroCell; it is plotted
         # towards the LV source, like the other currents
         ("plecs_lv_filter", "LV filter",
-         (lvf["Time"] * 1e3, [(lvf["LV filter:vS:1"], None)],
-          [lvf["LV filter:vS:2"], lvf["LV filter:vS:3"]]),
-         (lvf["Time"] * 1e3, [(-lvf["LV filter:iS"], None)], [])),
+         (tl, [(lvf["LV filter:vS:1"], None)], [lvf["LV filter:vS:2"], lvf["LV filter:vS:3"]]),
+         (tl, [(-lvf["LV filter:iS"], None)], [])),
         ("plecs_lv_source", "LV source",
-         (lvs["Time"] * 1e3, [(lvs["vS2 sense"], None)], []),
-         (lvs["Time"] * 1e3, [(lvs["source2:iS1:1"], None)], [])),
+         (ts, [(lvs["vS2 sense"], None)], []),
+         (ts, [(lvs["source2:iS1:1"], None)], [])),
     ]
     vlabel = {"plecs_macrocell": r"$v_{C_{\mathrm{fly}}}$ (V)"}
     ilabel = {"plecs_macrocell": r"$i_{L_{\mathrm{LV}}}$ (A)",
@@ -262,35 +282,38 @@ def plot_plecs_results(csv_dir, out_dir, t_blocks=0.5e-3, t_inductor=2.5e-3,
             fig.align_ylabels([ax_v, ax_i])
         files.append(save_figure(draw, out_dir / f"{name}.pdf", figsize, usetex, _SMALL_RC))
 
-    # --- L_LV quantities, one figure each ---
-    tw, llw = _load("dataLLV1.csv", t_blocks)     # waveforms
-    ta, lla = _load("dataLLV1.csv", t_inductor)   # averaged losses and temperatures
-    i_bounds = [mc["macroCell:iS:3"].iloc[0], mc["macroCell:iS:4"].iloc[0]]  # ripple bounds
-    temp_cols = {"Winding (   no     thermal coupling)": "winding",
-                 "Inductor (perfect thermal coupling)": "inductor",
-                 "Core        (   no     thermal coupling)": "core",
-                 "Ambiant temperature": "ambient"}
+    # --- L_LV quantities and junction temperatures, one figure each ---
+    ti, ll = _load("dataLLVinductor.csv")
+    tt, sc = _load("dataLossTemp.csv")
+    i_bounds = [np.full_like(ti, mc["macroCell:iS:3"].iloc[0]),
+                np.full_like(ti, mc["macroCell:iS:4"].iloc[0])]  # ripple bounds
     quantities = [
         # (file name, title, time, signals, bounds, bound label, y label)
-        ("plecs_LLV_current", "Current", tw,
-         [(llw["Nominal current"], "phase 1"), (llw["I1:Source current:2"], "phase 2")],
-         [np.full_like(tw, b) for b in i_bounds], "bounds", r"$i$ (A)"),
-        ("plecs_LLV_current_density", "Current density", tw,
-         [(llw["Abs(j(t)):Output:1"] / 1e6, "phase 1"), (llw["Abs(j(t)):Output:2"] / 1e6, "phase 2")]
-         + ([(llw["jRMSavg:Output"] / 1e6, "RMS")] if llw["jRMSavg:Output"].abs().max() > 0 else []),
-         [llw["Target"] / 1e6], "target", r"$|j|$ (A/mm$^2$)"),
-        ("plecs_LLV_flux_density", "Flux density", tw,
-         [(llw["Abs(B(t)):Output:1"], "phase 1"), (llw["Abs(B(t)):Output:2"], "phase 2")],
-         [llw["Target.1"]], "target", r"$|B|$ (T)"),
-        ("plecs_LLV_losses", "Losses", ta,
-         [(lla["total losses  (1 inductor):Output"], "total"),
-          (lla["LF Joule losses 1 inductor"], "LF Joule"),
-          (lla["HF Joule losses 1 inductor"], "HF Joule"),
-          (lla["Core losses"], "core")],
+        ("plecs_LLV_current", "Current", ti,
+         [(ll["Nominal current"], "phase 1"), (ll["I1:Source current:2"], "phase 2")],
+         i_bounds, "bounds", r"$i$ (A)"),
+        ("plecs_LLV_current_density", "Current density", ti,
+         [(ll["Abs(j(t)):Output:1"] / 1e6, "phase 1"), (ll["Abs(j(t)):Output:2"] / 1e6, "phase 2")],
+         [ll["Target"] / 1e6], "target", r"$|j|$ (A/mm$^2$)"),
+        ("plecs_LLV_flux_density", "Flux density", ti,
+         [(ll["Abs(B(t)):Output:1"], "phase 1"), (ll["Abs(B(t)):Output:2"], "phase 2")],
+         [ll["Target.1"]], "target", r"$|B|$ (T)"),
+        ("plecs_LLV_losses", "Losses", ti,
+         [(ll["total losses  (1 inductor):Output"], "total"),
+          (ll["LF Joule losses 1 inductor"], "LF Joule"),
+          (ll["HF Joule losses 1 inductor"], "HF Joule"),
+          (ll["Core losses"], "core")],
          [], None, r"$P$ (W)"),
-        ("plecs_LLV_temperatures", "Temperatures", ta,
-         [(lla[c], lbl) for c, lbl in temp_cols.items()],
+        ("plecs_LLV_temperatures", "Temperatures", ti,
+         [(ll["Winding (   no     thermal coupling)"], "winding"),
+          (ll["Inductor (perfect thermal coupling)"], "inductor"),
+          (ll["Core        (   no     thermal coupling)"], "core"),
+          (ll["Ambiant temperature"], "ambient")],
          [], None, r"$T$ ($^\circ$C)"),
+        ("plecs_junction_temperatures", "Junction temperatures", tt,
+         [(sc["tetaJ Top Transistor"], "IGBT 1"), (sc["D1:Diode junction temp"], "diode 1"),
+          (sc["IGBT2:IGBT junction temp"], "IGBT 2"), (sc["D2:Diode junction temp"], "diode 2")],
+         [], None, r"$T_j$ ($^\circ$C)"),
     ]
     for name, title, t, sig, bnd, blabel, ylabel in quantities:
         def draw(fig, title=title, t=t, sig=sig, bnd=bnd, blabel=blabel, ylabel=ylabel):
@@ -299,18 +322,6 @@ def plot_plecs_results(csv_dir, out_dir, t_blocks=0.5e-3, t_inductor=2.5e-3,
             ax.set_xlabel(r"$t$ (ms)")
             if titles:
                 ax.set_title(title, fontsize=7, pad=2)
-            # legend below the axes, two columns read row by row (signals, then the
-            # bounds or target): every figure has two legend rows, so that the axes
-            # stay aligned when the figures are placed side by side
-            handles, labels = ax.get_legend_handles_labels()
-            order = ([k for k, lbl in enumerate(labels) if lbl not in ("bounds", "target")]
-                     + [k for k, lbl in enumerate(labels) if lbl in ("bounds", "target")])
-            entries = [(handles[k], labels[k]) for k in order]
-            nrow = -(-len(entries) // 2)
-            entries = [entries[r * 2 + c] for c in range(2) for r in range(nrow)
-                       if r * 2 + c < len(entries)]
-            ax.legend(*zip(*entries), loc="upper center", bbox_to_anchor=(0.5, -0.27), ncol=2,
-                      frameon=False, handlelength=1.2, columnspacing=0.8, labelspacing=0.2,
-                      borderaxespad=0.0)
+            _legend_below(ax)
         files.append(save_figure(draw, out_dir / f"{name}.pdf", figsize, usetex, _SMALL_RC))
     return files

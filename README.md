@@ -114,7 +114,7 @@ Everything is written to the `output/` folder, created at the first run:
 | `output/figures/pareto_front.pdf` | FCML: designs in the loss-mass plane, default design (cross) and design validated in PLECS (red) |
 | `output/figures/ddrivers_fsw.pdf` | FCML: optimized switching frequency versus gamma |
 | `output/figures/mass_split.pdf`, `losses_split.pdf` | FCML: mass and losses per component |
-| `output/figures/plecs_*.pdf` | FCML: PLECS waveforms of each block, and quantities of the star inductors |
+| `output/figures/plecs_*.pdf` | FCML: PLECS waveforms of each block from the start-up of the converter, quantities of the star inductors and junction temperatures of the semiconductors |
 | `output/figures/pareto_front_buckboost.pdf` | buck-boost: designs in the loss-mass plane |
 | `output/figures/ddrivers_buckboost_fsw_full.pdf` | buck-boost: switching frequencies of both stages versus gamma |
 | `output/figures/mass_split_buckboost.pdf`, `losses_split_buckboost.pdf` | buck-boost: mass and losses per component and per stage |
@@ -353,7 +353,10 @@ again from it (`set_drivers_from_row`) to produce the tables and figures:
 `examples/buckboost.py` builds a converter from several chains: each stage is a
 chain closed by an LV source imposing the operating point of the intermediate
 DC link, and the chains share the design drivers of their common components
-(here, the DC-link capacitor). Since no signal crosses the DC link, each chain
+(here, the DC-link capacitor). The DC-link operating point is fixed and not
+optimized: both LV sources impose the voltage `V_LINK` set by the user (500 V)
+and the current `P / V_LINK`, drawn by the buck stage and injected by the boost
+stage (`-P / V_LINK`), so that both stages convert the same power P. Since no signal crosses the DC link, each chain
 is solved on its own; the design drivers of all the chains are optimized
 together, with a cost applied to the total mass and losses (`optim_buckboost`),
 and the results are saved and plotted as for a single chain.
@@ -453,8 +456,8 @@ Points to keep in mind:
 
 The `plecs/` folder contains a PLECS model
 (`BuckAvecFiltres_sans_design_isie2.plecs`) and the waveforms of its simulation
-for the FCML design obtained with gamma = 0.5, exported from the PLECS scopes
-as CSV files. Opening or simulating the model requires
+for the FCML design obtained with gamma = 0.5, from the start-up of the
+converter to 3.3 ms, exported from the PLECS scopes as CSV files. Opening or simulating the model requires
 [PLECS](https://www.plexim.com/) (Plexim); the figures of the paper are plotted
 from the CSV files and do not need PLECS.
 
@@ -515,7 +518,11 @@ In particular:
 - the thermal behaviour of the passive components is not constrained: the
   optimizer may drive the current density of the inductors to its upper bound;
 - the damping of the filters is not part of the design models;
-- nS, nP and the semiconductor are chosen by the user.
+- nS, nP and the semiconductor are chosen by the user;
+- in multi-stage converters, the operating point of the intermediate DC link
+  (voltage and current of the LV sources closing the chains) is fixed by the
+  user and not optimized, and every stage converts the same power: the losses
+  of the upstream stage are not added to the power of the downstream one.
 
 ---
 
