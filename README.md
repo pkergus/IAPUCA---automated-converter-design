@@ -31,6 +31,7 @@ This repository contains the framework and the two case studies of the paper
 5. [PLECS blocks and validation](#5-plecs-blocks-and-validation)
 6. [Limitations](#6-limitations)
 7. [License and citation](#7-license-and-citation)
+8. [Acknowledgements](#8-acknowledgements)
 
 ---
 
@@ -564,6 +565,15 @@ on the Zenodo page). To cite the code itself:
   url       = {https://doi.org/10.5281/zenodo.25087600}
 }
 ```
+
+---
+
+## 8. Acknowledgements
+
+IAPUCA would not exist without the coding work of **Régis Ruelland**, who wrote
+the initial implementation of the framework. The many modifications and trials
+that led to this version, and to the results of the paper, were made possible
+by his code.
 
 IAPUCA is developed at [LAPLACE](https://www.laplace.univ-tlse.fr/) (Université
 de Toulouse, CNRS, INPT, UPS), Toulouse, France.
