@@ -1,0 +1,17 @@
+IAPUCA: modular design of multilevel DC-DC converters
+Authors, in the order of the reference paper (see also CITATION.cff)
+
+Pauline Kergus       ORCID 0000-0001-8601-0813
+Thierry Meynard      ORCID 0000-0003-3252-0994
+Régis Ruelland       initial implementation of the framework
+Guillaume Fontes     ORCID 0000-0001-8026-2729
+Gregoire Le Goff     ORCID 0000-0001-5795-2596
+Maurice Fadel        ORCID 0000-0002-0569-2574
+Jerémi Regnier       ORCID 0009-0003-3304-240X
+Antoine Picot        ORCID 0000-0003-2919-8447
+Ana Llor             ORCID 0000-0002-5767-8512
+Guillaume Gateau     ORCID 0000-0001-8774-4819
+David Bonnafous      ORCID 0000-0002-0389-9512
+
+Affiliation of all authors:
+LAPLACE, Université de Toulouse, Toulouse INP, CNRS, Toulouse, France
